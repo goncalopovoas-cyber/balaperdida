@@ -49,19 +49,21 @@ npx wrangler pages deploy . --project-name balaperdida
 Isto publica o conteúdo estático e as Pages Functions versionadas em `functions/api/`. Não apagues o projeto Pages `balaperdida` para “começar de novo”: o namespace KV `DB` com contas/ranking continua associado ao projeto.
 
 
-## Servidor autoritativo (Fase 1)
+## Servidor autoritativo (Fases 1–2)
 
 `server/` contém a primeira infraestrutura da migração para servidor autoritativo:
 
 - Cloudflare Worker em TypeScript (`server/src/index.ts`);
-- um Durable Object `GameRoom` por código de sala;
-- WebSocket em `/room/ABCD/websocket`;
+- um Durable Object `GameRoom` por código de sala e um `TicketLimiter` por conta;
+- bilhetes curtos e descartáveis em `POST /room/ABCD/ticket`, autenticados pelo token de conta existente;
+- WebSocket em `/room/ABCD/websocket?ticket=…`, sem expor o token de sessão no URL;
+- lobby básico com dono da sala, início explícito e equipas mínimas;
 - movimento validado contra o mapa e velocidade máxima;
 - tiros validados no servidor com cooldown, munição, recarga, linha de vista e alcance;
-- mortes, eliminação de equipa, rondas e reinício autoritativo;
+- mortes, eliminação de equipa, relógio de ronda, bomba, plantar/desarmar, explosão e reinício autoritativo;
 - estado crítico da sala persistido no armazenamento SQLite do Durable Object.
 
-Isto **ainda não é o jogo online completo**. Nesta fase ficam de fora autenticação por conta, economia/ranking, bomba, bots, relógio completo da ronda e integração do cliente. Por isso o P2P atual continua intocado e o deploy Pages atual não muda.
+Isto **ainda não é o jogo online completo**. A autenticação já usa as contas existentes no KV `DB` e impede nomes forjados. A bomba, o relógio base e um lobby mínimo já são autoritativos, mas ficam de fora economia/ranking, bots, matchmaking real, espectadores, sincronização completa de movimento e integração do cliente. Por isso o P2P atual continua intocado e o deploy Pages atual não muda.
 
 Comandos locais:
 
@@ -73,14 +75,26 @@ npm test        # motor autoritativo
 npm run dev     # Worker local em http://127.0.0.1:8787
 ```
 
-Com o Worker local a correr, `node test/ws-integration.mjs` valida join/input/shoot num WebSocket real.
+Com o Worker local a correr, prepara uma sessão de teste no KV **local** e corre a integração:
+
+```bash
+TOKEN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+npx wrangler kv key put "t:$TOKEN" "u:testeci" --binding DB --local
+npx wrangler kv key put "u:testeci" '{"name":"TesteCI","profile":{"lvl":1}}' --binding DB --local
+TOKEN2=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+npx wrangler kv key put "t:$TOKEN2" "u:testeci2" --binding DB --local
+npx wrangler kv key put "u:testeci2" '{"name":"TesteCI2","profile":{"lvl":1}}' --binding DB --local
+node test/ws-integration.mjs
+```
+
+Isto valida rejeição sem sessão, bilhete ativo único por conta/sala, uso único do bilhete, join duplicado, lobby/start com dois jogadores, input/shoot num WebSocket real e nomes vindos das contas autenticadas.
 
 ### Deploy futuro
 
 O Worker ainda **não está ligado ao projeto Pages nem é publicado automaticamente**. Quando esta fase for revista, a produção precisa de:
 
 1. criar/deploy do Worker `balaperdida-server` com Wrangler;
-2. manter o Durable Object `GameRoom` com SQLite;
+2. manter os Durable Objects `GameRoom`/`TicketLimiter` com SQLite e o binding KV `DB` para leitura de sessões/contas;
 3. ligar o Pages/ou o cliente ao Worker por um hostname configurado;
 4. só depois migrar o cliente de PeerJS para WebSocket, por trás de uma flag.
 
