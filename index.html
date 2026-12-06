@@ -141,6 +141,12 @@
       .x-joy.is-act { background: rgba(255,255,255,.1); }
       .x-joy__knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;
         background: rgba(255,255,255,.35); border: 1px solid rgba(255,255,255,.45); }
+      /* em paisagem baixa o anel de 114 px (com a borda) encostava na pílula
+         HP a 568x320; com 96 px fica 17 px afastado e sobra altura para o jogo */
+      @media (pointer: coarse) and (max-height: 500px) {
+        .x-joy { width: 92px; height: 92px; margin: -47px 0 0 -47px; }
+        .x-joy__knob { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
+      }
       .x-safe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
         padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
       /* aviso para rodar o telemóvel */
@@ -1836,7 +1842,8 @@
           var joy = touch && !rot && !inLobby && !bc.contains("x-spec-on") && !!player && player.alive;
           bc.toggle("x-joy-on", joy);
           if (joy) {
-            var sa = xSafe(), R = 55, cx = Math.max(16, sa.l) + 20 + R, cy = innerHeight - Math.max(14, sa.b) - 20 - R, st = sticks.move, kx = 0, ky = 0;
+            // R segue o tamanho real do anel (encolhe em paisagem baixa)
+            var sa = xSafe(), R = xJoyEl.offsetWidth / 2 || 55, cx = Math.max(16, sa.l) + 20 + R, cy = innerHeight - Math.max(14, sa.b) - 20 - R, st = sticks.move, kx = 0, ky = 0;
             if (st) {
               if (st.ox < innerWidth * 0.4) {
                 cx = Math.max(R + 4, Math.min(innerWidth - R - 4, st.ox));
