@@ -7,12 +7,20 @@
     "logs": { "enabled": true, "head_sampling_rate": 1 },
     "traces": { "enabled": true, "head_sampling_rate": 0.1 }
   },
+  "kv_namespaces": [
+    {
+      "binding": "DB",
+      "id": "50cf4e4f0d9342e38263835336ce9c8a"
+    }
+  ],
   "durable_objects": {
     "bindings": [
-      { "name": "GAME_ROOM", "class_name": "GameRoom" }
+      { "name": "GAME_ROOM", "class_name": "GameRoom" },
+      { "name": "TICKET_LIMITER", "class_name": "TicketLimiter" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["GameRoom"] }
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["TicketLimiter"] }
   ]
 }

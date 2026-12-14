@@ -129,26 +129,29 @@ bown:["caveira","leao"], stats:{kills:74, deaths:21, hs:49, wins:8, matches:8}}}
 
 ## Servidor autoritativo experimental (`server/`)
 
-A Fase 1 introduz um WebSocket autoritativo separado das Pages Functions. Ainda não é usado pelo cliente em produção.
+As Fases 1–2 introduzem um WebSocket autoritativo separado das Pages Functions. Ainda não é usado pelo cliente em produção.
 
 | Ligação | Significado |
 | --- | --- |
 | `GET /health` | `200 {"ok":true}` |
-| `GET /room/ABCD/websocket` | upgrade WebSocket para a sala `ABCD`; código com 4 letras/dígitos |
+| `POST /room/ABCD/ticket` | com `Authorization: Bearer <token>`; devolve `{ticket,expiresIn}` de uso único, válido por 60 s |
+| `GET /room/ABCD/websocket?ticket=…` | upgrade WebSocket para a sala `ABCD`; o bilhete é consumido na ligação |
 
 Mensagens JSON do cliente:
 
 | Tipo | Campos | Efeito |
 | --- | --- | --- |
-| `join` | `{type:"join",name}` | entra na sala; o servidor escolhe equipa/spawn |
+| `join` | `{type:"join"}` | entra no lobby; uma ligação só pode entrar uma vez; o servidor usa sempre o nome da conta autenticada |
+| `start` | `{type:"start"}` | o primeiro jogador/dono da sala inicia a partida quando há pelo menos um CT e um TR |
 | `input` | `{type:"input",mx,my,a}` | input de movimento e ângulo; o servidor integra posição com velocidade máxima e colisão |
 | `shoot` | `{type:"shoot",a}` | tenta disparar na direção `a`; servidor valida cooldown, munição, alcance e linha de vista |
 | `reload` | `{type:"reload"}` | inicia recarga de 2 s se fizer sentido |
+| `use` | `{type:"use",action:"plant"|"defuse",phase:"start"|"end"|"cancel"}` | inicia/cancela/conclui plantar (3 s) ou desarmar (5 s); servidor valida zona, distância, imobilidade, dano e tempo |
 | `ping` | `{type:"ping"}` | resposta `pong` |
 
-Mensagens do servidor: `welcome`, `join`, `leave`, `snapshot`, `events`, `pong` e `error`. `events` pode conter `shot`, `hit`, `kill`, `round` e `match`.
+Mensagens do servidor: `welcome`, `join`, `leave`, `snapshot`, `events`, `pong` e `error`. `events` pode conter `start`, `roundStart`, `shot`, `hit`, `kill`, `plant`, `defuse`, `drop`, `pickup`, `explode`, `round` e `match`. Jogadores não entram depois da partida começar; se uma equipa inteira sair, a partida termina por desistência. O snapshot inclui `roundDeadlineAt`, `roundEndsAt` e o estado público da bomba. Os alarmes do Durable Object são agendados apenas para o próximo deadline real — fim da ronda, fim do fuzível ou fim do período entre rondas — em vez de escreverem estado uma vez por segundo.
 
-Limites deliberados desta fase: sem autenticação, sem economia/ranking, sem bomba, sem bots e sem relógio completo da ronda. Estas partes têm de entrar antes de qualquer migração real do cliente.
+A autenticação lê `t:<token>` e `u:<nome>` no mesmo KV `DB` das contas. O Worker não escreve nesse KV nesta fase. O bilhete curto evita colocar o token de sessão no URL do WebSocket e impede que o cliente forje o nome. Cada conta só pode ter um bilhete ativo por sala, cada sala aceita no máximo 30 bilhetes/minuto e um Durable Object global por conta limita emissões a 10 bilhetes/minuto mesmo distribuídas por várias salas. Limites deliberados desta fase: sem economia/ranking, sem bots, sem matchmaking real, sem espectadores e sem cliente integrado. Ainda falta uma sincronização de movimento/estado mais rigorosa antes de qualquer migração real.
 
 ## Pontos ainda por confirmar antes de publicar
 
