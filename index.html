@@ -1065,6 +1065,9 @@
       .x-set output { text-align: right; font-size: 12px; color: rgba(255,255,255,.85); }
       .x-set .x-set-check { display: flex; grid-template-columns: none; gap: 8px; align-items: center; }
       .x-set .x-set-check input { width: 20px; height: 20px; accent-color: #ffd23f; }
+      .x-set .x-set-sel { display: flex; grid-template-columns: none; gap: 8px; align-items: center; }
+      .x-set .x-set-sel select { flex: 1 1 auto; min-height: 34px; padding: 0 8px; border-radius: 10px;
+        border: 1px solid rgba(255,255,255,.28); background: rgba(18,20,24,.9); color: #f2f4f7; font: inherit; }
     </style>
   </head>
   <body class="x-in-lobby">
@@ -1228,6 +1231,9 @@
             <label>Sensibilidade<input id="setSens" type="range" min="50" max="200" step="5" value="100" /><output id="setSensV">100%</output></label>
             <label>Volume<input id="setVol" type="range" min="0" max="100" step="5" value="60" /><output id="setVolV">60%</output></label>
             <label class="x-set-check"><input id="setFx" type="checkbox" /><span>Reduzir efeitos visuais</span></label>
+            <label class="x-set-sel"><span>Bots</span><select id="setBot" aria-label="Dificuldade dos bots">
+              <option value="easy">Fáceis</option><option value="normal">Normais</option><option value="hard">Difíceis</option>
+            </select></label>
           </div>
         </div>
         <div class="x-lb-scrim" id="lbHelpBg" aria-hidden="true"></div>
@@ -1545,7 +1551,7 @@
         }
 
         // ---- estado ----
-        var MAXR = 5, score = { ct: 0, tr: 0 }, round = 1, units = [], bullets = [], puffs = [], parts = [];
+        var MAXR = 5, score = { ct: 0, tr: 0 }, round = 1, units = [], bullets = [], puffs = [], parts = [], impacts = [];
         var phase = "lobby", endTimer = 0, player = null;
         // percursos (ROUTE/routes) vêm de MAPS[mapId] via mapApply(); o TR é o espelho em X
         function px(list, flipX, flipY) {
@@ -1599,7 +1605,7 @@
         }
         function startRound() {
           if (synNetOn()) { synStartRound(); return; }
-          units = []; bullets = []; puffs = []; parts = [];
+          units = []; bullets = []; puffs = []; parts = []; impacts = [];
           for (var i = 0; i < 5; i++) units.push(mkUnit("ct", i === 0, i));
           for (var j = 0; j < 5; j++) units.push(mkUnit("tr", false, j));
           player = units[0];
@@ -1678,13 +1684,14 @@
           mouse.x = p.x; mouse.y = p.y;
         });
         // ---- rato no desktop (mlk): rodar a vista ao nível do documento, com arrastar como alternativa ao pointer lock ----
-        var bpCfg = { sens: 1, vol: 60, fx: false };
+        var bpCfg = { sens: 1, vol: 60, fx: false, dif: "normal" };
         try {
           var bpCfgRaw = JSON.parse(localStorage.getItem("bpCfg") || "{}");
           if (bpCfgRaw && typeof bpCfgRaw === "object") {
             if (isFinite(Number(bpCfgRaw.sens))) bpCfg.sens = Math.max(0.5, Math.min(2, Number(bpCfgRaw.sens)));
             if (isFinite(Number(bpCfgRaw.vol))) bpCfg.vol = Math.max(0, Math.min(100, Number(bpCfgRaw.vol)));
             bpCfg.fx = bpCfgRaw.fx === true;
+            bpCfg.dif = bpCfgRaw.dif === "easy" || bpCfgRaw.dif === "hard" ? bpCfgRaw.dif : "normal";
           }
         } catch (e) {}
         function bpCfgSave() { try { localStorage.setItem("bpCfg", JSON.stringify(bpCfg)); } catch (e) {} }
@@ -1695,6 +1702,7 @@
           if (si) { si.value = Math.round(bpCfg.sens * 100); document.getElementById("setSensV").textContent = si.value + "%"; }
           if (vi) { vi.value = Math.round(bpCfg.vol); document.getElementById("setVolV").textContent = vi.value + "%"; }
           var fx = document.getElementById("setFx"); if (fx) fx.checked = bpCfg.fx;
+          var sb = document.getElementById("setBot"); if (sb) sb.value = bpCfg.dif;
           document.body.classList.toggle("x-low-fx", bpCfg.fx);
         }
         var mlkSens = 0.0025 * bpCfg.sens, mlkHinted = false, mlkWasRun = false, mlkFine = matchMedia("(pointer: fine)").matches, mlkFireBlock = false;
@@ -1706,6 +1714,8 @@
             bpCfgApply(); bpCfgSave();
           });
         });
+        var selBot = document.getElementById("setBot");
+        if (selBot) selBot.addEventListener("change", function () { bpCfg.dif = selBot.value; bpCfgApply(); bpCfgSave(); });
         bpCfgApply();
 
         function mlkRunning() {
@@ -2037,20 +2047,32 @@
               vz: 0.2 + Math.random() * 0.6, life: l, max: l, k: kind, s: 0.012 + Math.random() * 0.014 });
           }
         }
+        // clarão curto no ponto de impacto (parede/chão ou soldado); desenhado em 3D
+        function spawnImpact(x, y, z, kind) {
+          impacts.push({ x: x, y: y, z: z, t: 0.09, max: 0.09, k: kind });
+          if (impacts.length > 24) impacts.shift();
+        }
         // ---- IA dos bots ----
         var BOT_WALK = 165, BOT_ENGAGE = 120, BOT_STRAFE = 60, BOT_TURN = 6;
         var BOT_VIEW = 650, BOT_CONE = 55 * Math.PI / 180, BOT_NEAR = 120, BOT_FACE_OK = 0.12;
+        // dificuldade escolhida nas definições; "normal" mantém os valores de sempre
+        var BOT_DIF = {
+          easy: { view: 480, react: 1.55, spread: 1.4, pause: 1.35, turn: 4.4, face: 0.17 },
+          normal: { view: 650, react: 1, spread: 1, pause: 1, turn: 6, face: 0.12 },
+          hard: { view: 780, react: 0.68, spread: 0.72, pause: 0.7, turn: 8.5, face: 0.09 }
+        };
+        function botCfg() { return BOT_DIF[bpCfg.dif] || BOT_DIF.normal; }
         function botNow() { return performance.now() / 1000; }
         function botAngDiff(a, b) { var d = b - a; return Math.atan2(Math.sin(d), Math.cos(d)); }
         function botTurnTo(u, ang, dt) {
-          var d = botAngDiff(u.a, ang), m = BOT_TURN * dt;
+          var d = botAngDiff(u.a, ang), m = botCfg().turn * dt;
           u.a += Math.max(-m, Math.min(m, d));
           return Math.abs(botAngDiff(u.a, ang));
         }
         function botCanSee(u, e, useCone) {
           if (!e || !e.alive || e.team === u.team) return false;
           var d = Math.hypot(e.x - u.x, e.y - u.y);
-          if (d > BOT_VIEW) return false;
+          if (d > botCfg().view) return false;
           if (useCone && d > BOT_NEAR && Math.abs(botAngDiff(u.a, Math.atan2(e.y - u.y, e.x - u.x))) > BOT_CONE) return false;
           return !rayHit(u.x, u.y, e.x, e.y);
         }
@@ -2097,7 +2119,7 @@
           moveTo(u, tx, ty, BOT_WALK, dt);
         }
         function stepBot(u, dt) {
-          var t = botNow();
+          var t = botNow(), bc = botCfg();
           var hitRecent = u.hitT && t - u.hitT < 1.5;
           // manter o alvo enquanto visível; senão procurar no cone de visão (360° se perto ou atingido)
           var tgt = null;
@@ -2114,7 +2136,7 @@
             var dx = tgt.x - u.x, dy = tgt.y - u.y, d = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
             if (u.tgt !== tgt) {
               u.tgt = tgt; u.reactT = 0;
-              u.reactNeed = 0.45 + Math.random() * 0.4 + (d > 400 ? 0.25 : 0);
+              u.reactNeed = (0.45 + Math.random() * 0.4 + (d > 400 ? 0.25 : 0)) * bc.react;
               u.burstN = 0; u.burstLen = 3 + Math.floor(Math.random() * 3); u.burstPause = 0;
               u.strDir = Math.random() < 0.5 ? -1 : 1; u.strT = 0.6 + Math.random() * 0.8;
             }
@@ -2136,11 +2158,11 @@
             var moving = Math.hypot(u.x - ox, u.y - oy) > 0.3;
             // rajadas de 3–5 tiros com pausa de 0.35–0.7 s
             if (u.burstPause > 0) u.burstPause -= dt;
-            else if (ready && off < BOT_FACE_OK && u.cd <= 0 && u.reload <= 0) {
-              var spread = 0.06 + 0.025 * u.burstN + (d / BOT_VIEW) * 0.08 + (moving ? 0.06 : 0);
+            else if (ready && off < bc.face && u.cd <= 0 && u.reload <= 0) {
+              var spread = (0.06 + 0.025 * u.burstN + (d / bc.view) * 0.08 + (moving ? 0.06 : 0)) * bc.spread;
               shoot(u, u.x + Math.cos(u.a) * d, u.y + Math.sin(u.a) * d, spread);
               u.burstN++;
-              if (u.burstN >= u.burstLen) { u.burstN = 0; u.burstLen = 3 + Math.floor(Math.random() * 3); u.burstPause = 0.35 + Math.random() * 0.35; }
+              if (u.burstN >= u.burstLen) { u.burstN = 0; u.burstLen = 3 + Math.floor(Math.random() * 3); u.burstPause = (0.35 + Math.random() * 0.35) * bc.pause; }
             }
             return;
           }
@@ -2233,8 +2255,9 @@
             if ((mouse.down && !mlkFireBlock) || fireHeld || keys[" "]) {
               var aa = u.a;
               if (touchAim) {
-                var tg = aimTarget(u, 0.02);
-                if (tg) aa += 0.35 * botAngDiff(aa, Math.atan2(tg.y - u.y, tg.x - u.x));
+                // telemóvel: ajuda de mira um pouco mais generosa (corredor de ~1,8° e 50% de correção por tiro)
+                var tg = aimTarget(u, 0.032);
+                if (tg) aa += 0.5 * botAngDiff(aa, Math.atan2(tg.y - u.y, tg.x - u.x));
               }
               var nb = bullets.length;
               shoot(u, u.x + Math.cos(aa) * 500, u.y + Math.sin(aa) * 500, curSpread);
@@ -2274,26 +2297,29 @@
               if (!u.alive || u.team === b.team) continue;
               if (segCircle(b.x, b.y, nx, ny, u.x, u.y, u.r) && !rayHit(b.x, b.y, u.x, u.y)) {
                 var hs = segDist(b.x, b.y, nx, ny, u.x, u.y) < 0.3 * u.r;
-                if (b.vis || b.synCl) { hit = true; synBulletHit(b, u, hs); spawnParts(u.x - Math.cos(b.a) * u.r * 0.6, u.y - Math.sin(b.a) * u.r * 0.6, 0.5, 14, "blood", b.a); break; }
+                if (b.vis || b.synCl) { hit = true; synBulletHit(b, u, hs); spawnParts(u.x - Math.cos(b.a) * u.r * 0.6, u.y - Math.sin(b.a) * u.r * 0.6, 0.5, 14, "blood", b.a); spawnImpact(u.x - Math.cos(b.a) * u.r * 0.6, u.y - Math.sin(b.a) * u.r * 0.6, 0.5, "blood"); break; }
                 var wasAlive = u.alive; hurt(u, hs ? 100 : 30, b.by); hit = true;
                 if (b.pl) { sfxHit(wasAlive && !u.alive); hitMark(wasAlive && !u.alive, hs); }
                 if (b.pl && hs) { hsT = 0.6; chEvt("hs"); }
                 if (b.pl && wasAlive && !u.alive) chEvt("kill");
                 if (wasAlive && !u.alive) onKill(b.by, u, hs);
                 spawnParts(u.x - Math.cos(b.a) * u.r * 0.6, u.y - Math.sin(b.a) * u.r * 0.6, 0.5, 14, "blood", b.a);
+                spawnImpact(u.x - Math.cos(b.a) * u.r * 0.6, u.y - Math.sin(b.a) * u.r * 0.6, 0.5, "blood");
                 break;
               }
             }
             b.px = b.x; b.py = b.y; b.x = nx; b.y = ny; b.life -= dt;
             var wall = !hit && rayHit(b.px != null ? b.px : b.x, b.py != null ? b.py : b.y, nx, ny);
-            if (wall && b.pl) {
-              var hx = b.px, hy = b.py, stp = (nx - b.px) / 10, stq = (ny - b.py) / 10;
+            if (wall) {
+              var hx = b.px != null ? b.px : b.x, hy = b.py != null ? b.py : b.y, stp = (nx - hx) / 10, stq = (ny - hy) / 10;
               for (var q = 0; q < 10 && !blocked(hx + stp, hy + stq, 1); q++) { hx += stp; hy += stq; }
-              spawnParts(hx, hy, 0.5, 10, "dust", b.a + Math.PI);
+              spawnImpact(hx, hy, 0.5, "wall");
+              if (b.pl) spawnParts(hx, hy, 0.5, 10, "dust", b.a + Math.PI);
             }
             if (hit || b.life <= 0 || wall) bullets.splice(i, 1);
           }
           for (var k = puffs.length - 1; k >= 0; k--) { puffs[k].t -= dt; if (puffs[k].t <= 0) puffs.splice(k, 1); }
+          for (var ki = impacts.length - 1; ki >= 0; ki--) { impacts[ki].t -= dt; if (impacts[ki].t <= 0) impacts.splice(ki, 1); }
           for (var m = parts.length - 1; m >= 0; m--) {
             var p = parts[m]; p.life -= dt;
             if (p.life <= 0) { parts.splice(m, 1); continue; }
@@ -2724,7 +2750,7 @@
           if (typeof mapUI === "function") mapUI();
         }
         function showLobby() {
-          phase = "lobby"; units = []; bullets = []; puffs = []; parts = []; player = null;
+          phase = "lobby"; units = []; bullets = []; puffs = []; parts = []; impacts = []; player = null;
           mouse.down = false; fireHeld = false; sticks.move = null; sticks.aim = null;
           if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
           lbSet("idle"); lobbyEl.classList.remove("is-out"); lbHelp.classList.remove("is-on"); lb.emo = null; emoMenu(false);
@@ -3460,7 +3486,7 @@
           }
         }
         function mkHiTextures() {
-          var S = coarse ? 256 : 512, u = S / 512;
+          var S = 512, u = S / 512;
           // paredes: blocos de arenito em fiadas desencontradas (4 fiadas, 2 blocos por fiada)
           var hiWall = mkTexHi(S, function (t, s, b) {
             var C = 4, bh = s / C, bw = s / 2, m = Math.max(2, 5 * u);
@@ -4019,7 +4045,7 @@
             });
             for (r3 = 12; r3 <= 15; r3++) for (c3 = 14; c3 <= 33; c3++) addPave(c3, r3);
             if (pav.length) {
-              var FS = coarse ? 256 : 512, fu = FS / 512;
+              var FS = 512, fu = FS / 512;
               var flag = mkTexHi(FS, function (t, s, b) {
                 t.fillStyle = "#4b4136"; t.fillRect(0, 0, s, s);
                 b.fillStyle = "#1c1c1c"; b.fillRect(0, 0, s, s);
@@ -4606,6 +4632,23 @@
           pg.setAttribute("position", new T.BufferAttribute(pPos, 3)); pg.setAttribute("color", new T.BufferAttribute(pCol, 3));
           var pts = new T.Points(pg, new T.PointsMaterial({ size: 0.07, vertexColors: true, sizeAttenuation: true }));
           pts.frustumCulled = false; scene.add(pts);
+          // clarões de impacto: sprites aditivos reutilizados (24 basta para várias rajadas)
+          var impC = document.createElement("canvas"); impC.width = impC.height = 64;
+          var impX = impC.getContext("2d"), impG = impX.createRadialGradient(32, 32, 0, 32, 32, 32);
+          impG.addColorStop(0, "rgba(255,255,240,1)"); impG.addColorStop(0.3, "rgba(255,214,140,.9)"); impG.addColorStop(1, "rgba(255,150,60,0)");
+          impX.fillStyle = impG; impX.fillRect(0, 0, 64, 64);
+          var impTex = new T.CanvasTexture(impC); impTex.encoding = T.sRGBEncoding;
+          var impSprites = [];
+          for (var isi = 0; isi < 24; isi++) {
+            var isp = new T.Sprite(new T.SpriteMaterial({ map: impTex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false }));
+            isp.visible = false; isp.renderOrder = 2; scene.add(isp); impSprites.push(isp);
+          }
+          // rastilhos das balas: linhas aditivas (cores por equipa), pool fixo
+          var TRMAX = 96, trPos = new Float32Array(TRMAX * 6), trCol = new Float32Array(TRMAX * 6);
+          var trGeo = new T.BufferGeometry();
+          trGeo.setAttribute("position", new T.BufferAttribute(trPos, 3)); trGeo.setAttribute("color", new T.BufferAttribute(trCol, 3));
+          var tracers = new T.LineSegments(trGeo, new T.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
+          tracers.frustumCulled = false; scene.add(tracers);
           // câmara
           var camera = new T.PerspectiveCamera(75, 1, 0.05, 200);
           camera.rotation.order = "YXZ";
@@ -4772,6 +4815,27 @@
               pCol[i * 3] = col.r; pCol[i * 3 + 1] = col.g; pCol[i * 3 + 2] = col.b;
             }
             pg.setDrawRange(0, c); pg.attributes.position.needsUpdate = true; pg.attributes.color.needsUpdate = true;
+            // clarões de impacto
+            for (var ii = 0; ii < impSprites.length; ii++) {
+              var ip = impacts[ii], isp = impSprites[ii];
+              if (!ip) { isp.visible = false; continue; }
+              var ipf = ip.t / ip.max;
+              isp.visible = true; isp.position.set(ip.x * K, ip.z * WH + 0.02, ip.y * K);
+              isp.material.color.setHex(ip.k === "blood" ? 0xff5a48 : 0xffd08a);
+              isp.material.opacity = Math.min(1, ipf * 1.4); isp.scale.setScalar(0.18 + (1 - ipf) * 0.34);
+            }
+            // rastilhos das balas: 55 px por trás de cada bala, na altura do peito
+            var tc = 0, tz = WH * 0.52;
+            for (var bi = 0; bi < bullets.length && tc < TRMAX; bi++) {
+              var bl = bullets[bi], ca = Math.cos(bl.a), sa = Math.sin(bl.a);
+              trPos[tc * 6] = (bl.x - ca * 55) * K; trPos[tc * 6 + 1] = tz; trPos[tc * 6 + 2] = (bl.y - sa * 55) * K;
+              trPos[tc * 6 + 3] = bl.x * K; trPos[tc * 6 + 4] = tz; trPos[tc * 6 + 5] = bl.y * K;
+              var isCT = bl.team === "ct";
+              trCol[tc * 6] = isCT ? 0.2 : 0.4; trCol[tc * 6 + 1] = isCT ? 0.3 : 0.27; trCol[tc * 6 + 2] = isCT ? 0.45 : 0.16;
+              trCol[tc * 6 + 3] = isCT ? 0.62 : 1; trCol[tc * 6 + 4] = isCT ? 0.85 : 0.72; trCol[tc * 6 + 5] = isCT ? 1 : 0.48;
+              tc++;
+            }
+            trGeo.setDrawRange(0, tc * 2); trGeo.attributes.position.needsUpdate = true; trGeo.attributes.color.needsUpdate = true;
             var by = cu === player ? Math.sin(bob * 2) * 0.03 : 0;
             camera.position.set(cu.x * K, EYE + by, cu.y * K);
             camera.rotation.set(cu === player ? recoilKick : 0, -camAng(cu) - Math.PI / 2, cu === player && !bpCfg.fx ? Math.sin(bob) * 0.004 : 0);
@@ -5771,7 +5835,7 @@
           var synRand = Math.random;
           Math.random = synRng((netState.seed || 0) + round * 7919);
           try {
-            units = []; bullets = []; puffs = []; parts = []; player = null;
+            units = []; bullets = []; puffs = []; parts = []; impacts = []; player = null;
             var myId = netState.peer && netState.peer.id, me = netState.me || { team: "ct", slot: 0 };
             ["ct", "tr"].forEach(function (tm) {
               for (var i = 0; i < 5; i++) {
