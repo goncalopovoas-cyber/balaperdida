@@ -94,7 +94,7 @@
         border-radius: var(--r-pill); background: rgba(18,20,24,.82); border: 1px solid rgba(255,255,255,.14); color: #f2f4f7;
         font: var(--type-small); font-family: var(--sans); pointer-events: none; white-space: nowrap; }
       body.x-spec-on .x-spec { display: block; }
-      body.x-spec-on .x-fire, body.x-spec-on .x-reload, body.x-in-lobby .x-spec { display: none !important; }
+      body.x-spec-on .x-fire, body.x-spec-on .x-reload, body.x-spec-on .x-ads, body.x-in-lobby .x-spec { display: none !important; }
       .x-low { position: fixed; left: 10px; bottom: 10px; display: flex; gap: 10px; align-items: center; color: #f2f4f7; font: var(--type-small); font-family: var(--sans); pointer-events: none; }
       .x-pane { background: rgba(18,20,24,.82); border: 1px solid rgba(255,255,255,.14); border-radius: var(--r-s); padding: 6px 12px; }
       .x-pane b { font-family: "Geist Mono", monospace; font-weight: 400; }
@@ -117,6 +117,12 @@
       .x-fire { position: fixed; right: 20px; bottom: 28px; width: 92px; height: 92px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(232,96,79,.55); color: #fff; font: var(--type-label); font-family: var(--sans); display: none; touch-action: none; user-select: none; -webkit-user-select: none; }
       /* 4A: FOGO no canto inferior direito, Recarregar redondo por cima à esquerda */
       .x-fire { right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); width: 76px; height: 76px; z-index: 3; }
+      /* MIRA: por cima do FOGO, alinhado à direita, com 8 px de folga; alterna (toca para ligar/desligar) */
+      .x-ads { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 84px);
+        width: 52px; height: 52px; border-radius: 50%; border: 1px solid rgba(255,255,255,.28); background: rgba(18,20,24,.72);
+        color: #f2f4f7; font: var(--type-label); font-family: var(--sans); display: none; z-index: 3;
+        touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+      .x-ads.is-on { background: rgba(255,210,63,.85); color: #1b0f45; border-color: #fff; }
       /* o Recarregar tocava na orla do FOGO (6x6px) e o rótulo caía por cima
          dessa orla; sobe 28px para que o botão e o rótulo fiquem inteiros
          acima do círculo do FOGO, sem mexer no resto do HUD */
@@ -160,7 +166,7 @@
       @media (prefers-reduced-motion: reduce) { .x-rot__phone { animation: none; transform: rotate(-90deg); } }
       /* ---- lobby ---- */
       body.x-in-lobby .x-hud, body.x-in-lobby .x-help, body.x-in-lobby .x-low,
-      body.x-in-lobby .x-reload, body.x-in-lobby .x-fire, body.x-in-lobby .x-kf, body.x-in-lobby .x-dm { display: none !important; }
+      body.x-in-lobby .x-reload, body.x-in-lobby .x-fire, body.x-in-lobby .x-ads, body.x-in-lobby .x-kf, body.x-in-lobby .x-dm { display: none !important; }
       /* kill feed: canto superior direito, por baixo da barra e da ajuda */
       .x-kf { position: fixed; right: max(12px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 80px);
         display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; max-width: min(300px, 46vw); }
@@ -1084,7 +1090,7 @@
         </div>
       </div>
       <div class="x-spec" id="specLbl" aria-live="polite"></div>
-      <div class="x-help">WASD mover · rato rodar · clique disparar · R recarregar · V vista · E desarmar</div>
+      <div class="x-help">WASD mover · rato rodar · clique disparar · botão direito mira · R recarregar · V vista · E desarmar</div>
       <div class="x-low">
         <div class="x-pane">HP <b id="hpTxt">100</b></div>
         <div class="x-hpbar"><div class="x-hpfill" id="hpFill"></div></div>
@@ -1094,6 +1100,7 @@
       <div class="x-dm" id="deathMsg" role="status"></div>
       <button class="x-reload" id="btnReload" aria-label="Recarregar"><span class="x-reload__ico" aria-hidden="true">R</span><span class="x-reload__lbl" aria-hidden="true">Recarregar</span></button>
       <button class="x-fire" id="btnFire">FOGO</button>
+      <button class="x-ads" id="btnAds" type="button" aria-label="Mira precisa" aria-pressed="false">MIRA</button>
       <div class="x-bmb-prompt" id="bmbPrompt" role="status"><span id="bmbPromptTxt">Mantém <b>E</b> para desarmar a bomba</span><span class="x-bmb-bar"><i id="bmbBar"></i></span></div>
       <button class="x-bmb-btn" id="bmbBtn" type="button" aria-label="Desarmar a bomba (manter premido)"><span>DESARMAR</span></button>
       <div class="x-joy" id="xJoy" aria-hidden="true"><div class="x-joy__knob" id="xJoyKnob"></div></div>
@@ -1211,6 +1218,7 @@
                 <li><b>WASD</b>mover</li>
                 <li><b>Rato</b>rodar a mira</li>
                 <li><b>Clique</b>disparar</li>
+                <li><b>Botão direito</b>mira precisa</li>
                 <li><b>R</b>recarregar</li>
                 <li><b>V</b>mudar de vista</li>
               </ul>
@@ -1221,6 +1229,7 @@
                 <li><b>◐</b>joystick esquerdo: mover</li>
                 <li><b>↔</b>arrastar à direita: rodar</li>
                 <li><b>FOGO</b>disparar</li>
+                <li><b>MIRA</b>mira precisa (toca para ligar/desligar)</li>
                 <li><b>↻</b>Recarregar</li>
               </ul>
             </div>
@@ -1609,7 +1618,8 @@
           for (var i = 0; i < 5; i++) units.push(mkUnit("ct", i === 0, i));
           for (var j = 0; j < 5; j++) units.push(mkUnit("tr", false, j));
           player = units[0];
-          recoilKick = 0; curSpread = 0.012; hsT = 0;
+          recoilKick = 0; curSpread = 0.012; hsT = 0; ads = 0; adsHeld = false; adsOn = false; dmgDirs = [];
+          setAdsBtn();
           phase = "play"; endTimer = 0;
           roundT = ROUND_T; specStop();
           bmbReset();
@@ -1631,7 +1641,7 @@
         }
         function specStart() {
           spc.on = true; spc.u = null; specPick(false);
-          mouse.down = false; fireHeld = false; sticks.move = null; sticks.aim = null;
+          mouse.down = false; fireHeld = false; adsHeld = false; adsOn = false; sticks.move = null; sticks.aim = null;
           if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
           document.body.classList.add("x-spec-on");
         }
@@ -1665,6 +1675,18 @@
         var mode = "fps", fireHeld = false, hitT = 0, bob = 0;
         // recuo e mira: recoilKick = pitch visual (rad), curSpread = dispersão atual, hsT = texto de tiro na cabeça
         var recoilKick = 0, curSpread = 0.012, hsT = 0, touchAim = matchMedia("(pointer: coarse)").matches;
+        // mira precisa (ADS): ads suaviza 0..1; no computador segura-se o botão direito, no telemóvel alterna-se no botão MIRA
+        var ads = 0, adsHeld = false, adsOn = false, dmgDirs = [];
+        function adsActive() {
+          return !!(player && player.alive && mode === "fps" && (phase === "play" || phase === "end") && !spc.on && !(player.reload > 0) && (adsHeld || adsOn));
+        }
+        // indicador de dano direcional: guarda o ângulo relativo de quem atirou
+        function hurtDir(by) {
+          if (!player || !by || by === player || by.x == null) return;
+          var rel = Math.atan2(by.y - player.y, by.x - player.x) - player.a;
+          dmgDirs.push({ a: rel, t: 0.9, max: 0.9 });
+          if (dmgDirs.length > 4) dmgDirs.shift();
+        }
         function crossY() {
           var fov = (cv.width >= cv.height ? 75 : 90) * Math.PI / 360;
           return cv.height / 2 - recoilKick * cv.height / (2 * Math.tan(fov));
@@ -1672,7 +1694,8 @@
         function toggleMode() {
           mode = mode === "fps" ? "top" : "fps";
           if (mode === "top" && document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-          setFireBtn();
+          adsHeld = false; adsOn = false;
+          setFireBtn(); setAdsBtn();
         }
         addEventListener("keyup", function (e) { keys[e.key.toLowerCase()] = false; });
         function toWorld(cx, cy) {
@@ -1740,7 +1763,7 @@
           if (mode !== "fps" || !player || !player.alive || spc.on || !mlkRunning()) return;
           var dx = e.movementX || 0;
           if (!dx) return;
-          if (document.pointerLockElement || (e.buttons & 1)) { player.a += dx * mlkSens; touchAim = false; }
+          if (document.pointerLockElement || (e.buttons & 1)) { player.a += dx * mlkSens * (1 - 0.3 * ads); touchAim = false; }
         });
         document.addEventListener("mousedown", function (e) {
           if (spc.on || !mlkRunning()) return;
@@ -1750,11 +1773,11 @@
             // o clique que serve só para entrar em pointer lock não deve gastar uma bala
             mlkFireBlock = mode === "fps" && !document.pointerLockElement;
           }
-          if (e.button === 2) e.preventDefault();
+          if (e.button === 2) { e.preventDefault(); if (mode === "fps" && player && player.alive && !spc.on) adsHeld = true; }
           if (mode === "fps") mlkLock();
         });
-        addEventListener("mouseup", function () { mouse.down = false; mlkFireBlock = false; });
-        addEventListener("blur", function () { mouse.down = false; for (var k in keys) keys[k] = false; });
+        addEventListener("mouseup", function (e) { mouse.down = false; mlkFireBlock = false; if (!e || e.button === 2) adsHeld = false; });
+        addEventListener("blur", function () { mouse.down = false; adsHeld = false; for (var k in keys) keys[k] = false; });
         document.addEventListener("contextmenu", function (e) { if (mlkRunning() && !mlkIsUI(e.target)) e.preventDefault(); });
         document.addEventListener("wheel", function (e) { if (mlkRunning()) e.preventDefault(); }, { passive: false });
         function mlkTick() {
@@ -1789,7 +1812,7 @@
             ["move", "aim"].forEach(function (s) {
               var st = sticks[s];
               if (st && st.id === t.identifier) {
-                if (s === "aim" && mode === "fps" && player && player.alive) { player.a += (t.clientX - st.lx) * 0.008 * (aimTarget(player, 0) ? 0.55 : 1); st.lx = t.clientX; }
+                if (s === "aim" && mode === "fps" && player && player.alive) { player.a += (t.clientX - st.lx) * 0.008 * (aimTarget(player, 0) ? 0.55 : 1) * (1 - 0.3 * ads); st.lx = t.clientX; }
                 var dx = t.clientX - st.ox, dy = t.clientY - st.oy, d = Math.hypot(dx, dy), m = 60;
                 if (d > m) { dx = dx / d * m; dy = dy / d * m; }
                 st.dx = dx / m; st.dy = dy / m;
@@ -1820,6 +1843,15 @@
         });
         btnF.addEventListener("mousedown", function () { fireHeld = true; });
         addEventListener("mouseup", function () { fireHeld = false; });
+        var btnA = document.getElementById("btnAds");
+        function setAdsBtn() {
+          if (!btnA) return;
+          btnA.style.display = coarse && mode === "fps" ? "block" : "none";
+          btnA.classList.toggle("is-on", !!adsOn);
+          btnA.setAttribute("aria-pressed", adsOn ? "true" : "false");
+        }
+        setAdsBtn();
+        if (btnA) btnA.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); adsOn = !adsOn; setAdsBtn(); });
 
         // ---- 4A: minimapa compacto, joystick visível, aviso de rodar ----
         var xSafeEl = document.getElementById("xSafe"), xMm = { until: 0, a: 0.88, r: null };
@@ -2015,7 +2047,7 @@
         function hurt(u, dmg, by) {
           u.hp -= dmg;
           if (!u.player) { u.hitT = botNow(); if (by && by.team !== u.team) u.lastAttacker = by; }
-          if (u.player) { hitT = 0.35; sfxHurt(); }
+          if (u.player) { hitT = 0.35; sfxHurt(); hurtDir(by); }
           if (!bpCfg.fx) puffs.push({ x: u.x, y: u.y, t: 0.25 });
           if (u.hp <= 0) { u.hp = 0; if (u.alive && synIsHost()) synStatDeath(u, by); u.alive = false; }
         }
@@ -2245,13 +2277,14 @@
             var mm = Math.hypot(mx, my);
             if (mm > 1) { mx /= mm; my /= mm; }
             var ca = Math.cos(u.a), sa = Math.sin(u.a), f = -my;
-            slide(u, (ca * f - sa * mx) * 200 * dt, (sa * f + ca * mx) * 200 * dt);
+            var spd = 200 * (1 - 0.35 * ads);
+            slide(u, (ca * f - sa * mx) * spd * dt, (sa * f + ca * mx) * spd * dt);
             if (mm > 0.1) bob += dt * 9;
             // recuo: rajada contínua abre a dispersão; 0.35 s sem disparar repõe
             u.sinceShot = (u.sinceShot || 0) + dt;
             if (u.sinceShot > 0.35) u.spray = 0;
             if (u.sinceShot > 0.08) recoilKick -= recoilKick * Math.min(1, dt * 14);
-            curSpread = 0.012 + 0.012 * Math.min(u.spray || 0, 10) + (mm > 0.1 ? 0.04 : 0);
+            curSpread = (0.012 + 0.012 * Math.min(u.spray || 0, 10) + (mm > 0.1 ? 0.04 : 0)) * (1 - 0.62 * ads);
             if ((mouse.down && !mlkFireBlock) || fireHeld || keys[" "]) {
               var aa = u.a;
               if (touchAim) {
@@ -2265,9 +2298,9 @@
                 u.spray = (u.spray || 0) + 1; u.sinceShot = 0;
                 if (u.spray > 4) {
                   var k = u.spray - 5, dir = Math.floor(k / 4) % 2 ? -1 : 1;
-                  u.a += dir * (0.006 + 0.006 * ((k * 3) % 5) / 4);
+                  u.a += dir * (0.006 + 0.006 * ((k * 3) % 5) / 4) * (1 - 0.4 * ads);
                 }
-                recoilKick = Math.min(0.08, recoilKick + 0.012);
+                recoilKick = Math.min(0.08, recoilKick + 0.012 * (1 - 0.35 * ads));
               }
             }
             return;
@@ -2751,7 +2784,7 @@
         }
         function showLobby() {
           phase = "lobby"; units = []; bullets = []; puffs = []; parts = []; impacts = []; player = null;
-          mouse.down = false; fireHeld = false; sticks.move = null; sticks.aim = null;
+          mouse.down = false; fireHeld = false; ads = 0; adsHeld = false; adsOn = false; dmgDirs = []; sticks.move = null; sticks.aim = null;
           if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
           lbSet("idle"); lobbyEl.classList.remove("is-out"); lbHelp.classList.remove("is-on"); lb.emo = null; emoMenu(false);
           document.body.classList.add("x-in-lobby"); profUI(); setView("lobby");
@@ -4652,9 +4685,10 @@
           // câmara
           var camera = new T.PerspectiveCamera(75, 1, 0.05, 200);
           camera.rotation.order = "YXZ";
+          var fovAdsLast = -1;
           function size() {
             var w = Math.round(window.visualViewport ? visualViewport.width : innerWidth), h = Math.round(window.visualViewport ? visualViewport.height : innerHeight);
-            r.setSize(w, h, false); camera.aspect = w / h; camera.fov = w >= h ? 75 : 90; camera.updateProjectionMatrix();
+            r.setSize(w, h, false); camera.aspect = w / h; camera.fov = w >= h ? 75 : 90; camera.updateProjectionMatrix(); fovAdsLast = -1;
           }
           addEventListener("resize", size); size();
           // bomba: caixa escura 0.35×0.12×0.25 m com LED vermelho; a luz fica sempre na cena (intensidade 0) para não recompilar shaders
@@ -4776,9 +4810,12 @@
             if (vs.la === null) vs.la = player.a;
             var da = player.a - vs.la; da = Math.atan2(Math.sin(da), Math.cos(da)); vs.la = player.a;
             vs.yaw += (Math.max(-0.08, Math.min(0.08, -da * 1.5)) - vs.yaw) * Math.min(1, dt * 10);
-            var k = vs.kick, m = vs.mv, rl = vs.rl, idle = Math.sin(now / 900) * 0.003;
-            vm.position.set(0.24 + Math.sin(bob) * 0.008 * m + vs.yaw * 0.16, -0.22 - Math.abs(Math.cos(bob)) * 0.009 * m + idle - rl * 0.1, -0.32 + k * 0.03);
-            vm.rotation.set(k * 0.07 - rl * 0.55, 0.035 + vs.yaw + Math.sin(bob) * 0.015 * m, Math.sin(bob) * 0.02 * m + rl * 0.35);
+            var k = vs.kick, m = vs.mv, rl = vs.rl, idle = Math.sin(now / 900) * 0.003, ad = ads;
+            vm.position.set(0.24 - 0.135 * ad + Math.sin(bob) * 0.008 * m * (1 - 0.7 * ad) + vs.yaw * 0.16 * (1 - 0.6 * ad),
+              -0.22 + 0.055 * ad - Math.abs(Math.cos(bob)) * 0.009 * m * (1 - 0.7 * ad) + idle - rl * 0.1,
+              -0.32 + 0.06 * ad + k * 0.03);
+            vm.rotation.set(k * 0.07 * (1 - 0.3 * ad) - rl * 0.55, 0.035 * (1 - 0.5 * ad) + vs.yaw * (1 - 0.6 * ad) + Math.sin(bob) * 0.015 * m * (1 - 0.7 * ad),
+              Math.sin(bob) * 0.02 * m * (1 - 0.7 * ad) + rl * 0.35);
             gun.rotation.z = Math.sin(now / 120) * 0.004 * k;
             flash.visible = vs.ft > 0;
             mLight.intensity = vs.ft > 0 ? 3.5 : 0;
@@ -4837,6 +4874,8 @@
             }
             trGeo.setDrawRange(0, tc * 2); trGeo.attributes.position.needsUpdate = true; trGeo.attributes.color.needsUpdate = true;
             var by = cu === player ? Math.sin(bob * 2) * 0.03 : 0;
+            var nf = (camera.aspect >= 1 ? 75 : 90) - ads * 16;
+            if (Math.abs(nf - fovAdsLast) > 0.01) { camera.fov = nf; camera.updateProjectionMatrix(); fovAdsLast = nf; }
             camera.position.set(cu.x * K, EYE + by, cu.y * K);
             camera.rotation.set(cu === player ? recoilKick : 0, -camAng(cu) - Math.PI / 2, cu === player && !bpCfg.fx ? Math.sin(bob) * 0.004 : 0);
             stepVM(cu);
@@ -5211,8 +5250,28 @@
         mapUI();
         if (G3) lbEmo.classList.add("is-on");
 
+        // arco vermelho à volta do centro a apontar para a origem do tiro que feriu o jogador
+        function drawDmgDirs(dpr) {
+          if (!player || !player.alive || mode !== "fps" || !dmgDirs.length) return;
+          var cw = cv.width, ch = cv.height, cx = cw / 2, cy = ch / 2, R = Math.min(cw, ch) * 0.25, span = 0.32;
+          ctx.save(); ctx.lineCap = "round";
+          dmgDirs.forEach(function (d) {
+            var al = Math.max(0, Math.min(1, d.t / d.max)), ang = d.a - Math.PI / 2;
+            ctx.strokeStyle = "rgba(255,59,48," + (0.2 + 0.72 * al).toFixed(3) + ")";
+            ctx.lineWidth = (5 + 3 * al) * dpr;
+            ctx.beginPath(); ctx.arc(cx, cy, R, ang - span, ang + span); ctx.stroke();
+            var tx = cx + Math.cos(ang) * (R + 12 * dpr), ty = cy + Math.sin(ang) * (R + 12 * dpr);
+            ctx.fillStyle = "rgba(255,59,48," + (0.25 + 0.68 * al).toFixed(3) + ")";
+            ctx.beginPath();
+            ctx.moveTo(tx + Math.cos(ang) * 10 * dpr, ty + Math.sin(ang) * 10 * dpr);
+            ctx.lineTo(tx + Math.cos(ang + 2.2) * 7 * dpr, ty + Math.sin(ang + 2.2) * 7 * dpr);
+            ctx.lineTo(tx + Math.cos(ang - 2.2) * 7 * dpr, ty + Math.sin(ang - 2.2) * 7 * dpr);
+            ctx.closePath(); ctx.fill();
+          });
+          ctx.restore();
+        }
         function drawGun(dpr, no2D) {
-          var cx = cv.width / 2, cy = crossY(), gp = (4 + curSpread * 90) * dpr, ln = 10 * dpr;
+          var cx = cv.width / 2, cy = crossY(), gp = (4 + curSpread * 90) * dpr * (1 - 0.4 * ads), ln = 10 * dpr;
           var vg = ctx.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.6, cx, cy, Math.hypot(cx, cy));
           vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(20,10,0,.45)");
           ctx.fillStyle = vg; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -5331,6 +5390,7 @@
           } else drawMap(view.s, view.x, view.y, false);
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           if (hitT > 0) { ctx.fillStyle = "rgba(220,40,30," + (hitT * (bpCfg.fx ? 0.18 : 0.6)) + ")"; ctx.fillRect(0, 0, cv.width, cv.height); }
+          drawDmgDirs(dpr);
           bmbDrawFx();
           drawHitMark(dpr);
           drawHsText(dpr);
@@ -5502,6 +5562,9 @@
           if (hitT > 0) hitT -= dt;
           if (hm.t > 0) hm.t -= dt;
           if (hsT > 0) hsT -= dt;
+          var adT = adsActive() ? 1 : 0;
+          ads += (adT - ads) * Math.min(1, dt * (adT ? 12 : 9)); if (ads < 0.002) ads = 0;
+          for (var ddi = dmgDirs.length - 1; ddi >= 0; ddi--) { dmgDirs[ddi].t -= dt; if (dmgDirs[ddi].t <= 0) dmgDirs.splice(ddi, 1); }
           if (phase === "play" || phase === "end") {
             units.forEach(function (u) { stepUnit(u, dt); });
             stepBullets(dt);
@@ -5853,7 +5916,8 @@
             player.player = true; player.synRemote = false; player.synId = myId; player.name = netMyName;
             // os humanos olham para o centro do mapa, como o jogador a solo (sem aleatório: igual em todos)
             units.forEach(function (u) { if (u.synId) u.a = spawnAngle(true, u.path, u.x, u.y); });
-            recoilKick = 0; curSpread = 0.012; hsT = 0;
+            recoilKick = 0; curSpread = 0.012; hsT = 0; ads = 0; adsHeld = false; adsOn = false; dmgDirs = [];
+            setAdsBtn();
             phase = "play"; endTimer = 0;
             roundT = ROUND_T; specStop();
             bmbReset();
@@ -6038,7 +6102,7 @@
           if (synST >= 1 / SYN_S_HZ) {
             synST = 0;
             netBroadcast({ t: "synS", r: synRound, T: Math.round(roundT * 10) / 10, u: units.map(function (u) {
-              return [u.synK, synR(u.x), synR(u.y), synR(u.a * 100), synR(u.hp), u.alive ? 1 : 0];
+              return [u.synK, synR(u.x), synR(u.y), synR(u.a * 100), synR(u.hp), u.alive ? 1 : 0, u.lastAttacker ? u.lastAttacker.synK : ""];
             }) });
           }
           if (phase === "play" || phase === "end") synBCheck(dt);
@@ -6102,7 +6166,10 @@
               if (!mineOk || (synGraceT > 0 && !e[5])) return;
               var mh = synNum(e[4]);
               if (mh !== null && player.alive) {
-                if (mh < player.hp) { hitT = 0.35; sfxHurt(); puffs.push({ x: player.x, y: player.y, t: 0.25 }); }
+                if (mh < player.hp) {
+                  hitT = 0.35; sfxHurt(); puffs.push({ x: player.x, y: player.y, t: 0.25 });
+                  var atk = e[6] ? synUnit(String(e[6])) : null; if (atk && atk !== player) hurtDir(atk);
+                }
                 player.hp = Math.max(0, mh);
               }
               if (!e[5] && player.alive) { player.hp = 0; player.alive = false; }
@@ -6185,7 +6252,7 @@
           if (!synIsClient() || phase === "lobby") return;
           var v = synUnit(String(m.k)); if (!v) return;
           var k = m.by ? synUnit(String(m.by)) : null, hs = !!m.hs;
-          if (v === player && player.alive) { hitT = 0.35; sfxHurt(); }
+          if (v === player && player.alive) { hitT = 0.35; sfxHurt(); hurtDir(k); }
           v.hp = 0; v.alive = false;
           onKill(k, v, hs);
           if (k && k === player) { sfxHit(true); hitMark(true, hs); chEvt("kill"); }
