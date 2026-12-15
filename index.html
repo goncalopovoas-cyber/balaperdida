@@ -189,6 +189,14 @@
         background: rgba(18,20,24,.85); border: 1px solid rgba(255,106,90,.55); color: #f2f4f7; font: var(--type-label); font-family: var(--sans);
         pointer-events: none; opacity: 0; transition: opacity var(--dur-quick) var(--ease-out); white-space: nowrap; }
       .x-dm.is-on { opacity: 1; }
+      /* em paisagem baixa o aviso centrado a 38% caía sobre o 2.º/3.º abate do
+         feed (que passa à esquerda) e sobre o DESARMAR do lado direito a
+         568x320; passa para cima da pílula HP, na faixa que fica livre quando
+         o jogador morre (o anel, o DESARMAR e o aviso da bomba desaparecem) */
+      @media (pointer: coarse) and (max-height: 500px) {
+        .x-dm { top: auto; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 42px);
+          transform: translateX(-50%); z-index: 4; }
+      }
       .x-lobby { --lf: "Arial Black", "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif;
         position: fixed; inset: 0; display: none; color: #fff; font-family: var(--lf); font-weight: 900; font-style: italic; text-transform: uppercase;
         user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; transition: opacity .45s ease; z-index: 5; }
