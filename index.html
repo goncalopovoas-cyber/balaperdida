@@ -4651,10 +4651,10 @@
             // espingarda apontada para a frente (+x)
             var gun = new T.Group(); gun.position.set(0.2, 1.24, 0.08); body.add(gun);
             part(GE.recv, gunM, 0.2, 0, 0, gun); part(GE.barrel, gunM, 0.56, 0.01, 0, gun);
-            part(GE.stock, M.s, -0.1, -0.03, 0, gun); part(GE.mag, gunM, 0.24, -0.09, 0, gun).rotation.z = -0.25;
+            part(GE.stock, M.s, -0.1, -0.03, 0, gun); var mag = part(GE.mag, gunM, 0.24, -0.09, 0, gun); mag.rotation.z = -0.25;
             var fl = new T.Mesh(GE.flash, flashM); fl.position.set(0.78, 0.01, 0); fl.visible = false; gun.add(fl);
             var ao = new T.Mesh(aoGeo, aoMat); ao.position.y = 0.012; ao.renderOrder = 1; root.add(ao);
-            root.userData = { body: body, legs: legs, flash: fl, ao: ao };
+            root.userData = { body: body, legs: legs, flash: fl, ao: ao, gun: gun, mag: mag };
             (parent || scene).add(root); return root;
           }
           var figs = { ct: [], tr: [] };
@@ -4823,23 +4823,57 @@
           function render() {
             var cu = camUnit(); if (!cu) return;
             bmbSync3D(bmbGrp3D, bmbLedMat3D, bmbLight3D, K);
-            var n = { ct: 0, tr: 0 };
+            var n = { ct: 0, tr: 0 }, rn = performance.now();
             units.forEach(function (u) {
               var fg = figs[u.team][n[u.team]++]; if (!fg) return;
-              var d = fg.userData;
+              var d = fg.userData, dt = d.t ? Math.min(0.05, Math.max(0.001, (rn - d.t) / 1000)) : 0.016; d.t = rn;
               fg.visible = u !== cu;
               fg.position.set(u.x * K, 0, u.y * K); fg.rotation.y = -u.a;
+              // arma e carregador voltam à pose de base antes de cada animação
+              d.gun.position.set(0.2, 1.24, 0.08); d.gun.rotation.set(0, 0, 0);
+              d.mag.position.set(0.24, -0.09, 0); d.mag.rotation.set(0, 0, -0.25);
               if (u.alive) {
+                var hp = u.hp || 0;
+                if (!d.wasAlive) { d.wasAlive = true; d.lhp = hp; d.hit = 0; d.kick = 0; d.lean = 0; d.aimT = 0; d.fallT = 0; d.pfl = 0; }
+                if (hp < d.lhp - 0.001) d.hit = 1;
+                d.lhp = hp;
+                // recuo da arma: sobe quando u.fl sobe (novo disparo) e cai depressa
+                if (u.fl > d.pfl + 0.001) d.kick = 1;
+                d.pfl = Math.max(0, u.fl || 0);
+                d.kick *= Math.exp(-dt * 16);
+                // tremer ao ser atingido: decai em ~0,25 s
+                d.hit *= Math.exp(-dt * 9);
+                // corpo ao apontar: inclina enquanto aponta (alvo ou disparo) e dura 0,35 s depois
+                var aiming = (u.fl > 0 || u.tgt || (u === player && adsActive())) ? 1 : 0;
+                if (aiming) d.aimT = 0.35; else d.aimT = Math.max(0, d.aimT - dt);
+                d.lean += ((d.aimT > 0 ? 1 : 0) - d.lean) * Math.min(1, dt * 9);
+                // recarregar visível: progresso 0..1 de u.reload (2 s); sobe e desce nas pontas
+                var rlOn = u.reload > 0, p = rlOn ? Math.max(0, Math.min(1, 1 - u.reload / 2)) : 0;
+                var re = rlOn ? Math.max(0, Math.min(1, p / 0.18, (1 - p) / 0.18)) : 0;
+                re = re * re * (3 - 2 * re);
                 var sw = u.mv ? Math.sin((u.walk || 0) / 26 * Math.PI) * 0.55 : 0;
-                d.body.rotation.z = 0; d.body.position.y = 0;
+                var sh = Math.sin(rn * 0.06) * d.hit, k = d.kick, ln = d.lean;
+                d.body.rotation.set(sh * 0.07, 0, -0.085 * ln + 0.03 * k + 0.07 * d.hit + 0.05 * re + Math.sin(rn / 1300 + n.ct + n.tr) * 0.006);
+                d.body.position.set(0, -0.02 * ln - 0.03 * re - 0.015 * k, sh * 0.03);
                 d.ao.scale.set(1, 1, 1); d.ao.position.x = 0;
                 d.legs[0].rotation.z = sw; d.legs[1].rotation.z = -sw;
+                d.gun.position.set(0.2 - 0.07 * k - 0.05 * re, 1.24 + 0.012 * k - 0.16 * re, 0.08 + 0.02 * re);
+                d.gun.rotation.set(0.22 * re + sh * 0.05, 0.16 * re, 0.11 * k + 0.5 * re + 0.07 * Math.sin(p * Math.PI * 4) * re);
+                var mdn = Math.sin(Math.max(0, Math.min(1, (p - 0.28) / 0.44)) * Math.PI) * re;
+                d.mag.position.set(0.24, -0.09 - 0.17 * mdn, 0.02 * mdn);
+                d.mag.rotation.set(0.2 * mdn, 0, -0.25 - 0.25 * mdn);
                 d.flash.visible = u.fl > 0;
                 if (d.flash.visible) d.flash.scale.setScalar(0.8 + Math.random() * 0.6);
               } else {
-                d.body.rotation.z = Math.PI / 2; d.body.position.y = 0.2;
-                d.ao.scale.set(2, 1, 1.1); d.ao.position.x = -0.8;
-                d.legs[0].rotation.z = 0.1; d.legs[1].rotation.z = -0.1; d.flash.visible = false;
+                // queda suave: acelera até ao chão em 0,55 s e dá um ressalto curto
+                if (d.wasAlive) { d.wasAlive = false; d.fallT = 0; d.kick = 0; d.hit = 0; d.lean = 0; d.aimT = 0; }
+                d.fallT = (d.fallT || 0) + dt;
+                var T = 0.55, f = Math.min(1, d.fallT / T), b2 = Math.max(0, d.fallT - T);
+                var bn = b2 > 0 ? Math.exp(-b2 * 10) * Math.abs(Math.sin(b2 * 16)) : 0;
+                d.body.rotation.set(0, 0, Math.PI / 2 * f * f - 0.07 * bn);
+                d.body.position.set(0, 0.2 * f + 0.035 * bn, 0);
+                d.ao.scale.set(1 + f, 1, 1 + 0.1 * f); d.ao.position.x = -0.8 * f;
+                d.legs[0].rotation.z = 0.1 * f; d.legs[1].rotation.z = -0.1 * f; d.flash.visible = false;
               }
             });
             ["ct", "tr"].forEach(function (t) { for (var i = n[t]; i < 5; i++) figs[t][i].visible = false; });
