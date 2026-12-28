@@ -101,7 +101,8 @@ def main():
     ]
     cmd = [chrome_path()] + args
     cmd.insert(1, "--headless=new")
-    chrome = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    errlog = tempfile.TemporaryFile()
+    chrome = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=errlog)
     cdp = None
     try:
         base = f"http://127.0.0.1:{debug_port}"
@@ -111,18 +112,36 @@ def main():
                 return True
             except Exception:
                 return False
-        try:
-            wait_for(cdp_up, 10, what="porta CDP do Chrome")
-        except Exception:
-            err = b""
+        # num runner a frio o primeiro arranque do Chrome pode passar dos 10 s:
+        # espera mais e, se mesmo assim falhar, tenta uma segunda vez antes de desistir
+        for attempt in (1, 2):
             try:
-                if chrome.poll() is not None and chrome.stderr:
-                    err = chrome.stderr.read() or b""
+                wait_for(cdp_up, 30, what="porta CDP do Chrome")
+                break
             except Exception:
-                pass
-            raise RuntimeError("Chrome não arrancou. " + err.decode("utf-8", "replace")[-1200:])
+                errlog.seek(0)
+                err = errlog.read()[-1200:]
+                if attempt == 2:
+                    raise RuntimeError("Chrome não arrancou. " + err.decode("utf-8", "replace"))
+                print("aviso: Chrome não respondeu à 1.ª, a tentar de novo. " + err.decode("utf-8", "replace")[-300:], flush=True)
+                chrome.kill()
+                try:
+                    chrome.wait(timeout=5)
+                except Exception:
+                    pass
+                errlog.seek(0); errlog.truncate()
+                shutil.rmtree(profile, ignore_errors=True)
+                profile = tempfile.mkdtemp(prefix="bp-chrome-")  # perfil novo: o anterior pode ter ficado trancado
+                cmd = [c if not c.startswith("--user-data-dir=") else f"--user-data-dir={profile}" for c in cmd]
+                chrome = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=errlog)
         wait_for(lambda: server.poll() is None, 2, what="servidor estático")
-        urllib.request.urlopen(f"http://127.0.0.1:{PORT}/index.html", timeout=3).read(100)
+        def static_up():
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{PORT}/index.html", timeout=1).read(100)
+                return True
+            except Exception:
+                return False
+        wait_for(static_up, 15, what="servidor estático a responder")  # o http.server pode demorar a abrir a porta
 
         url = urllib.parse.quote(f"http://127.0.0.1:{PORT}/?bpTest=1", safe="")
         target = requests.put(f"{base}/json/new?{url}", timeout=5).json()
