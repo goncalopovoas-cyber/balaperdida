@@ -4753,6 +4753,13 @@
             var chrL = new T.GLTFLoader();
             ["ct", "tr"].forEach(function (t) {
               chrL.load("assets/chars/" + t + ".glb", function (g) {
+                // as expressões faciais (7 morph targets) não são usadas e rebentam o WebGL do Safari/WebKit
+                // (a página vai abaixo ao desenhar): tira-as antes de clonar, os clones partilham a geometria
+                g.scene.traverse(function (o) {
+                  if (!o.isMesh || !o.geometry || !o.geometry.morphAttributes) return;
+                  o.geometry.morphAttributes = {}; o.geometry.morphTargetsRelative = false;
+                  o.morphTargetInfluences = undefined; o.morphTargetDictionary = undefined;
+                });
                 // mede a altura com a pose de repouso e normaliza para CHR_H metros
                 // a animação mexe na escala do esqueleto: mede já com a pose "Idle" aplicada
                 var ic = T.AnimationClip.findByName(g.animations, "Idle");

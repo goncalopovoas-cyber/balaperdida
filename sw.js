@@ -1,4 +1,4 @@
-const CACHE = "bp-v6";
+const CACHE = "bp-v7";
 const ASSETS = [
   "./",
   "index.html",
