@@ -4786,6 +4786,7 @@
           vb(0.04, 0.09, 0.05, VM.poly, 0, -0.07, 0.09, -0.35);  // punho
           vb(0.046, 0.075, 0.22, VM.wood, 0, -0.025, 0.25, 0.08); // coronha
           for (var mi = 0; mi < 4; mi++) vb(0.036, 0.05, 0.062, VM.dark, 0, -0.06 - mi * 0.042, -0.07 - mi * 0.016 * (mi + 1) * 0.6, -0.12 - mi * 0.16); // carregador curvo
+          var vmProc = gun.children.slice(); // peças da espingarda procedimental (reserva se o GLB falhar)
           // mãos enluvadas e antebraços
           VM.roll = vmat(0x38424f, 0.95, 0);
           var HM = { glove: vmat(0x3a352c, 0.85, 0), pad: vmat(0x24221e, 0.9, 0), skin: vmat(0xc8966c, 0.7, 0) };
@@ -4852,6 +4853,37 @@
           var vHemi = new T.HemisphereLight(0xc9dcef, 0x8a7350, 0.9); vm.add(vHemi);
           vm.traverse(function (o) { o.layers.set(1); if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.renderOrder = 10; } });
           mLight.layers.enableAll();
+          // espingardas GLB (Quaternius Ultimate Gun Pack, CC0): CT e TR; a procedimental fica de reserva
+          // no ficheiro o cano aponta para +x; gx = punho, by = altura do cano, lz = onde pousa a mão esquerda
+          var VG = { ct: { f: "ct-rifle", gx: -0.25, by: 0.64, lz: -0.25 }, tr: { f: "tr-rifle", gx: -0.12, by: 0.65, lz: -0.3 } }, vgOn = null;
+          if (T.GLTFLoader) {
+            var vgL = new T.GLTFLoader();
+            ["ct", "tr"].forEach(function (t) {
+              var c = VG[t];
+              vgL.load("assets/guns/" + c.f + ".glb", function (g) {
+                var m = g.scene; m.updateMatrixWorld(true);
+                var bb = new T.Box3().setFromObject(m), s = 0.69 / Math.max(0.1, bb.max.x - c.gx); // punho→boca = 0,69 como a antiga
+                m.position.set(-c.gx, -c.by, 0);
+                var w = new T.Group(); w.rotation.y = Math.PI / 2; w.scale.setScalar(s); w.position.set(0, 0.008, 0.09); w.add(m);
+                w.traverse(function (o) {
+                  o.layers.set(1);
+                  if (o.isMesh) {
+                    o.castShadow = false; o.receiveShadow = false; o.renderOrder = 10; o.frustumCulled = false;
+                    var mt = o.material; if (mt.userData.vg) return; mt.userData.vg = 1; mt.fog = false; mt.metalness = Math.min(mt.metalness, 0.5); mt.roughness = Math.max(mt.roughness, 0.4);
+                    mt.color.multiplyScalar(1.6); mt.emissive.setHex(0x1c1c1c);
+                  }
+                });
+                w.visible = false; gun.add(w); c.w = w;
+              }, undefined, function (e) { if (window.console) console.warn("arma GLB falhou, fica a antiga", e); });
+            });
+          }
+          function vgPick(team) {
+            var c = VG[team === "ct" ? "ct" : "tr"]; if (!c.w) c = VG.ct.w ? VG.ct : VG.tr;
+            if (!c.w || vgOn === c) return;
+            if (vgOn) vgOn.w.visible = false;
+            c.w.visible = true; vgOn = c; armL.position.z = c.lz;
+            vmProc.forEach(function (o) { o.visible = false; });
+          }
           var vs = { t: performance.now(), kick: 0, rl: 0, mv: 0, lb: 0, pfl: 0, la: null, yaw: 0, ft: 0, on: false };
           function stepVM(cu) {
             var now = performance.now(), dt = Math.min(0.05, (now - vs.t) / 1000); vs.t = now;
@@ -4862,6 +4894,7 @@
             VM.sleeve.color.setHex(trStd ? 0xb89f72 : sk.sl);
             VM.roll.color.setHex(trStd ? 0x947f58 : sk.rl);
             HM.glove.color.setHex(sk.vg);
+            vgPick(player.team);
             var fl = player.fl || 0;
             if (fl > vs.pfl + 0.001) { vs.kick = Math.min(1.4, vs.kick + 1); vs.ft = 0.06; flash.rotation.z = Math.random() * 6.3; flash.scale.setScalar(0.8 + Math.random() * 0.5); }
             vs.pfl = fl;
