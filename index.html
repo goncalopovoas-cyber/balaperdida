@@ -4709,7 +4709,7 @@
           var figs = { ct: [], tr: [] };
           for (var f = 0; f < 5; f++) { figs.ct.push(mkFig("ct")); figs.tr.push(mkFig("tr")); }
           // chr: bonecos cabeçudos (Gobkit, CC0) por cima das figuras; se o GLB falhar ficam as antigas
-          var chrSrc = {}, chrMore = [], CHR_H = 2.5; // altura medida na pose de repouso (com braços e escudo); a pose animada fica mais baixa, por isso 2,5 põe a cabeça perto da zona de tiro à cabeça (~1,5 m)
+          var chrSrc = {}, chrMore = [], CHR_H = 1.8; // altura medida já na pose "Idle" (pedaços rígidos nos ossos): ~1,8 m, cabeça perto da zona de tiro à cabeça (~1,5 m) e dos olhos do jogador (1,6 m)
           function chrAttach(fg, team) {
             var s = chrSrc[team], d = fg.userData; if (!s || d.chr) return;
             var m = T.SkeletonUtils.clone(s.scene), w = new T.Group();
