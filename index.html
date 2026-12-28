@@ -1332,6 +1332,8 @@
       </div>
     </div>
     <script src="vendor/three.min.js"></script>
+    <script src="vendor/GLTFLoader.js"></script>
+    <script src="vendor/SkeletonUtils.js"></script>
     <script src="vendor/peerjs.min.js"></script>
     <script>
       (function () {
@@ -4660,6 +4662,54 @@
           }
           var figs = { ct: [], tr: [] };
           for (var f = 0; f < 5; f++) { figs.ct.push(mkFig("ct")); figs.tr.push(mkFig("tr")); }
+          // chr: bonecos cabeçudos (Gobkit, CC0) por cima das figuras; se o GLB falhar ficam as antigas
+          var chrSrc = {}, CHR_H = 2.5; // altura medida na pose de repouso (com braços e escudo); a pose animada fica mais baixa, por isso 2,5 põe a cabeça perto da zona de tiro à cabeça (~1,5 m)
+          function chrAttach(fg, team) {
+            var s = chrSrc[team], d = fg.userData; if (!s || d.chr) return;
+            var m = T.SkeletonUtils.clone(s.scene), w = new T.Group();
+            m.traverse(function (o) {
+              if (o.isMesh && /^icosphere/i.test(o.name)) o.visible = false;
+              else if (o.isMesh) { o.castShadow = SH; o.frustumCulled = false; }
+            });
+            w.add(m); w.scale.setScalar(s.k); w.rotation.y = Math.PI / 2; fg.add(w); // modelo olha para +z; a figura olha para +x
+            var mx = new T.AnimationMixer(m), A = {};
+            s.anims.forEach(function (c) { A[c.name] = mx.clipAction(c); });
+            if (A.Death) { A.Death.setLoop(T.LoopOnce, 1); A.Death.clampWhenFinished = true; }
+            if (A.Attack) A.Attack.timeScale = 1.6;
+            d.chr = { mx: mx, A: A, cur: null, w: w };
+            d.body.children.forEach(function (c) { if (c !== d.gun) c.visible = false; });
+            d.legs.forEach(function (h) { h.children.forEach(function (c) { c.visible = false; }); });
+            d.gun.children.forEach(function (c) { if (c !== d.flash) c.visible = false; });
+          }
+          function chrTick(d, u, dt) {
+            var c = d.chr; if (!c) return;
+            var nm = !u.alive ? "Death" : u.fl > 0 ? "Attack" : u.mv ? "Run" : "Idle", a = c.A[nm] || c.A.Idle;
+            if (a && c.cur !== a) {
+              a.reset(); a.setEffectiveWeight(1);
+              if (c.cur) a.crossFadeFrom(c.cur, nm === "Death" ? 0.08 : 0.18, false); a.play();
+              c.cur = a;
+            }
+            c.mx.update(dt);
+            // o corpo antigo cai ao morrer; o boneco tem a sua própria animação, por isso fica direito
+            c.w.rotation.z = 0; c.w.position.set(0, 0, 0);
+          }
+          if (T.GLTFLoader && T.SkeletonUtils) {
+            var chrL = new T.GLTFLoader();
+            ["ct", "tr"].forEach(function (t) {
+              chrL.load("assets/chars/" + t + ".glb", function (g) {
+                // mede a altura com a pose de repouso e normaliza para CHR_H metros
+                // a animação mexe na escala do esqueleto: mede já com a pose "Idle" aplicada
+                var ic = T.AnimationClip.findByName(g.animations, "Idle");
+                if (ic) { var tm = new T.AnimationMixer(g.scene); tm.clipAction(ic).play(); tm.update(0); }
+                g.scene.updateMatrixWorld(true);
+                var bb = new T.Box3(), h;
+                g.scene.traverse(function (o) { if (o.isMesh && !/^icosphere/i.test(o.name)) bb.expandByObject(o); }); // a esfera auxiliar do ficheiro não conta
+                h = bb.isEmpty() ? 0 : bb.max.y - bb.min.y;
+                chrSrc[t] = { scene: g.scene, anims: g.animations, k: h > 0.001 ? CHR_H / h : 10 };
+                figs[t].forEach(function (fg) { chrAttach(fg, t); });
+              }, undefined, function (e) { if (window.console) console.warn("bonecos: GLB falhou, ficam os antigos", e); });
+            });
+          }
           // partículas (pó e sangue) como pontos 3D
           var PMAX = 600, pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3), col = new T.Color();
           var pg = new T.BufferGeometry();
@@ -4829,6 +4879,7 @@
               var fg = figs[u.team][n[u.team]++]; if (!fg) return;
               var d = fg.userData, dt = d.t ? Math.min(0.05, Math.max(0.001, (rn - d.t) / 1000)) : 0.016; d.t = rn;
               fg.visible = u !== cu;
+              chrTick(d, u, dt);
               fg.position.set(u.x * K, 0, u.y * K); fg.rotation.y = -u.a;
               // arma e carregador voltam à pose de base antes de cada animação
               d.gun.position.set(0.2, 1.24, 0.08); d.gun.rotation.set(0, 0, 0);
@@ -6505,7 +6556,9 @@
               };
             },
             press: function (key, down) { keys[String(key).toLowerCase()] = !!down; },
-            fire: function (down) { fireHeld = !!down; }
+            fire: function (down) { fireHeld = !!down; },
+            // objetos vivos para testes visuais (bonecos 3D, virar a câmara)
+            live: function () { return { g3: G3, me: player, units: units }; }
           };
         }
 
