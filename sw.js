@@ -1,4 +1,4 @@
-const CACHE = "bp-v5";
+const CACHE = "bp-v6";
 const ASSETS = [
   "./",
   "index.html",
@@ -13,6 +13,11 @@ const ASSETS = [
   "assets/chars/tr.glb",
   "assets/guns/ct-rifle.glb",
   "assets/guns/tr-rifle.glb",
+  "assets/props/sandbags.glb",
+  "assets/props/jersey.glb",
+  "assets/props/drum.glb",
+  "assets/props/crates.glb",
+  "assets/props/stall.glb",
 ];
 
 self.addEventListener("install", (event) => {

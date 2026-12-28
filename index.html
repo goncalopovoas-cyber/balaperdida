@@ -3872,6 +3872,7 @@
           if (!r.getContext()) return null;
           if (T.ColorManagement) T.ColorManagement.legacyMode = false;
           var K = 1.6 / TILE, WH = 3.2, EYE = 1.6, SH = !coarse;
+          var dead3D = false; // passa a true quando a cena é descartada (troca de mapa)
           r.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2));
           r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
           r.shadowMap.enabled = SH; r.shadowMap.type = T.PCFSoftShadowMap;
@@ -4217,10 +4218,20 @@
             MT.book1 = mat(0x7a2e24, 0.9); MT.book2 = mat(0x2f4a5a, 0.9); MT.book3 = mat(0x6b6a3a, 0.9);
             MT.shade = mat(0x4a3424, 0.6, 0.35); MT.shade.side = T.DoubleSide;
             MT.bulb = new T.MeshStandardMaterial({ color: 0xffe6b0, emissive: 0xffb455, emissiveIntensity: 2.2, roughness: 0.4 });
-            var L = {}, po = new T.Object3D(); po.rotation.order = "YXZ";
+            var L = {}, po = new T.Object3D(), curT = ""; po.rotation.order = "YXZ";
+            // adereços com modelo GLB (Tactical Shooter Hill Town, CC0): a versão procedimental fica até o GLB chegar
+            // (ou para sempre, se falhar). k = peças GLB no referencial local do adereço: [lx, lz, rotação, escala x, y, z]
+            var PG = {
+              sand: { f: "sandbags", row: 1.6, w: 2.148, sy: 1, sz: 1 },
+              drums: { f: "drum", tint: { iron: 0x8e4c2a }, k: [[-0.33, -0.22, 0.4, 1, 1.04, 1], [0.33, -0.18, 2.1, 1, 1.04, 1], [0.02, 0.36, 4.0, 1, 1.04, 1]] },
+              pallets: { f: "crates", k: [[0, 0, 0, 1, 1.05, 1]] },
+              stall: { f: "stall", ds: 1, k: [[0, 0, 0, 0.62, 0.95, 0.66]] }
+            };
+            // na cidade a mureta passa a barreira de betão; no deserto fica a de pedra com a textura das paredes
+            if (mapTema().estilo === "cidade") PG.wall = { f: "jersey", row: 1.6, w: 2.024, sy: 1, sz: 1.2 };
             // peça num referencial local (lx ao longo do adereço), rodado por ry em torno do centro
             function add(g, m, cx, cz, ry, lx, ly, lz, sx, sy, sz, rx, rz, ryl) {
-              var k = g + "|" + m, cs = Math.cos(ry), sn = Math.sin(ry);
+              var k = (PG[curT] ? curT + "#" : "") + g + "|" + m, cs = Math.cos(ry), sn = Math.sin(ry);
               po.position.set(cx + lx * cs + lz * sn, ly, cz - lx * sn + lz * cs);
               po.rotation.set(rx || 0, ry + (ryl || 0), rz || 0); po.scale.set(sx, sy, sz); po.updateMatrix();
               (L[k] = L[k] || { g: G[g], m: MT[m], a: [] }).a.push(po.matrix.clone());
@@ -4356,9 +4367,23 @@
                 fa("cyl", "jar", 0.3, 1.12 + 0.1, z0, 0.08, 0.2, 0.08);
               }
             };
+            var PGm = {}; // tipo -> matrizes de cada peça GLB no mundo
             props.forEach(function (p) {
-              var len = p.w * S, cx = p.c * S + len / 2, cz = (p.r + 0.5) * S;
+              var len = p.w * S, cx = p.c * S + len / 2, cz = (p.r + 0.5) * S, pg = PG[p.t];
+              curT = p.t;
               if (B[p.t]) B[p.t](cx, cz, p.a, len, p.fur ? p.f : undefined);
+              curT = "";
+              if (!pg) return;
+              var ks = pg.k, cs = Math.cos(p.a), sn = Math.sin(p.a);
+              if (pg.row) { // muros e sacos: um módulo por cada pg.row metros, esticado para encher o comprimento
+                var n = Math.max(1, Math.round(len / pg.row)), st = len / n, sx = st * 0.97 / pg.w; ks = [];
+                for (var i = 0; i < n; i++) ks.push([-len / 2 + st * (i + 0.5), 0, (i % 2) * Math.PI, sx, pg.sy, pg.sz]);
+              }
+              ks.forEach(function (q) {
+                po.position.set(cx + q[0] * cs + q[1] * sn, 0, cz - q[0] * sn + q[1] * cs);
+                po.rotation.set(0, p.a + q[2], 0); po.scale.set(q[3], q[4], q[5]); po.updateMatrix();
+                (PGm[p.t] = PGm[p.t] || []).push(po.matrix.clone());
+              });
             });
             // decoração das casas, sem colisão: cadeiras, tapetes e candeeiros pendurados (lado CT, espelhada em x)
             (function () {
@@ -4414,11 +4439,32 @@
               rugs.forEach(function (g, i) { put(rugM, i, g[0], 0.016, g[1], g[2], 1, g[3], Math.PI / 2); });
               rugM.castShadow = false; rugM.receiveShadow = SH; rugM.instanceMatrix.needsUpdate = true; scene.add(rugM);
             })();
+            var PGproc = {}; // tipo -> InstancedMesh procedimentais (saem quando o GLB chega)
             Object.keys(L).forEach(function (k) {
               var e = L[k], im = new T.InstancedMesh(e.g, e.m, e.a.length);
               e.a.forEach(function (m, i) { im.setMatrixAt(i, m); });
               im.castShadow = SH; im.receiveShadow = SH; im.instanceMatrix.needsUpdate = true; scene.add(im);
+              var t = k.indexOf("#") > 0 ? k.split("#")[0] : ""; if (t) (PGproc[t] = PGproc[t] || []).push(im);
             });
+            // GLB: um InstancedMesh por malha do ficheiro (poucas chamadas de desenho), geometria partilhada
+            if (T.GLTFLoader) {
+              var pgL = new T.GLTFLoader(), mw = new T.Matrix4();
+              Object.keys(PGm).forEach(function (t) {
+                pgL.load("assets/props/" + PG[t].f + ".glb", function (g) {
+                  if (dead3D) return; // o mapa mudou entretanto
+                  g.scene.updateMatrixWorld(true);
+                  g.scene.traverse(function (o) {
+                    if (!o.isMesh) return;
+                    var mt = o.material, tn = PG[t].tint; // sem mapa de ambiente o metal puro fica preto
+                    mt.metalness = Math.min(mt.metalness, 0.35); if (tn && tn[mt.name] != null) mt.color.setHex(tn[mt.name]); if (PG[t].ds) mt.side = T.DoubleSide; // o toldo só tem uma face
+                    var ms = PGm[t], im = new T.InstancedMesh(o.geometry, o.material, ms.length);
+                    ms.forEach(function (m, i) { im.setMatrixAt(i, mw.multiplyMatrices(m, o.matrixWorld)); });
+                    im.castShadow = SH; im.receiveShadow = SH; im.instanceMatrix.needsUpdate = true; scene.add(im);
+                  });
+                  (PGproc[t] || []).forEach(function (im) { scene.remove(im); });
+                }, undefined, function (e) { if (window.console) console.warn("adereço GLB falhou, fica o antigo: " + t, e); });
+              });
+            }
           })();
           // horizonte distante: casas, cúpulas e minarete fora do mapa (sem sombras, com nevoeiro)
           (function () {
@@ -5322,6 +5368,7 @@
           })();
           setPSkin(SKINS[lk.eq]);
           function mapDispose() {
+            dead3D = true;
             removeEventListener("resize", size);
             var scenes = [scene]; if (mapLbOff) try { scenes.push(mapLbOff()); } catch (e) {}
             scenes.forEach(function (s) {
