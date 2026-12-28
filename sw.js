@@ -1,4 +1,4 @@
-const CACHE = "bp-v4";
+const CACHE = "bp-v5";
 const ASSETS = [
   "./",
   "index.html",
@@ -11,6 +11,8 @@ const ASSETS = [
   "vendor/SkeletonUtils.js",
   "assets/chars/ct.glb",
   "assets/chars/tr.glb",
+  "assets/guns/ct-rifle.glb",
+  "assets/guns/tr-rifle.glb",
 ];
 
 self.addEventListener("install", (event) => {
