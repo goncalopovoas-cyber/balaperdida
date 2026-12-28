@@ -1,4 +1,4 @@
-const CACHE = "bp-v3";
+const CACHE = "bp-v4";
 const ASSETS = [
   "./",
   "index.html",
@@ -7,6 +7,10 @@ const ASSETS = [
   "icon-512.png",
   "vendor/three.min.js",
   "vendor/peerjs.min.js",
+  "vendor/GLTFLoader.js",
+  "vendor/SkeletonUtils.js",
+  "assets/chars/ct.glb",
+  "assets/chars/tr.glb",
 ];
 
 self.addEventListener("install", (event) => {
