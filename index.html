@@ -4727,6 +4727,56 @@
             d.legs.forEach(function (h) { h.children.forEach(function (c) { c.visible = false; }); });
             d.gun.children.forEach(function (c) { if (c !== d.flash) c.visible = false; });
           }
+          // cada vértice dos bonecos está preso a um só osso (peso 1), por isso trocamos a malha com esqueleto
+          // por pedaços rígidos pendurados nos ossos: o mesmo resultado, sem skinning na GPU. No Safari/iOS o
+          // skinning por textura de ossos "explodia" os bonecos (céu castanho, paredes castanhas a aparecer).
+          function chrRigid(root) {
+            var GC = ["getX", "getY", "getZ", "getW"];
+            function comp(at, i, c) { return at[GC[c]](i); }
+            var sms = []; root.traverse(function (o) { if (o.isSkinnedMesh) sms.push(o); });
+            root.updateMatrixWorld(true);
+            sms.forEach(function (sm) {
+              var geo = sm.geometry, sk = sm.skeleton, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+              if (!si || !sw || !sk) return;
+              var nv = geo.attributes.position.count, vb = new Int16Array(nv), idx = geo.index;
+              for (var v = 0; v < nv; v++) {
+                var best = 0, bw = -1;
+                for (var k = 0; k < 4; k++) { var w = comp(sw, v, k); if (w > bw) { bw = w; best = comp(si, v, k); } }
+                vb[v] = best;
+              }
+              var nt = idx ? idx.count / 3 : nv / 3, tris = {};
+              for (var t = 0; t < nt; t++) {
+                var a = idx ? idx.getX(t * 3) : t * 3, b = vb[a];
+                (tris[b] = tris[b] || []).push(t);
+              }
+              var names = Object.keys(geo.attributes).filter(function (n) { return n !== "skinIndex" && n !== "skinWeight"; });
+              Object.keys(tris).forEach(function (bs) {
+                var bi = +bs, bone = sk.bones[bi]; if (!bone) return;
+                var map = new Int32Array(nv).fill(-1), list = [], ix = [];
+                tris[bs].forEach(function (t) {
+                  for (var q = 0; q < 3; q++) {
+                    var ov = idx ? idx.getX(t * 3 + q) : t * 3 + q;
+                    if (map[ov] < 0) { map[ov] = list.length; list.push(ov); }
+                    ix.push(map[ov]);
+                  }
+                });
+                var g2 = new T.BufferGeometry();
+                names.forEach(function (n) {
+                  var src = geo.attributes[n], is = src.itemSize, arr = new Float32Array(list.length * is);
+                  for (var i = 0; i < list.length; i++) for (var c = 0; c < is; c++) arr[i * is + c] = comp(src, list[i], c);
+                  g2.setAttribute(n, new T.BufferAttribute(arr, is, false));
+                });
+                g2.setIndex(ix);
+                // posição no espaço do osso: inverso do osso × bindMatrix
+                var M = new T.Matrix4().multiplyMatrices(sk.boneInverses[bi], sm.bindMatrix);
+                g2.applyMatrix4(M);
+                var piece = new T.Mesh(g2, sm.material); piece.name = sm.name + "_" + bone.name;
+                piece.castShadow = sm.castShadow; piece.receiveShadow = sm.receiveShadow;
+                bone.add(piece);
+              });
+              sm.parent.remove(sm);
+            });
+          }
           function chrTick(d, u, dt) {
             var c = d.chr; if (!c) return;
             var nm = !u.alive ? "Death" : u.fl > 0 ? "Attack" : u.mv ? "Run" : "Idle", a = c.A[nm] || c.A.Idle;
@@ -4760,6 +4810,7 @@
                   o.geometry.morphAttributes = {}; o.geometry.morphTargetsRelative = false;
                   o.morphTargetInfluences = undefined; o.morphTargetDictionary = undefined;
                 });
+                chrRigid(g.scene);
                 // mede a altura com a pose de repouso e normaliza para CHR_H metros
                 // a animação mexe na escala do esqueleto: mede já com a pose "Idle" aplicada
                 var ic = T.AnimationClip.findByName(g.animations, "Idle");
