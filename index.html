@@ -3622,7 +3622,51 @@
             hiNoise(t, s, s * s / 40, 0.12, Math.max(1, 2 * u));
           });
           var out = { wall: hiWall, sand: hiSand, wood: hiWood };
-          if (mapTema().estilo !== "cidade") return out;
+          if (mapTema().estilo !== "cidade") {
+          // deserto: reboco caiado gasto, com manchas e tijolo de adobe à vista onde caiu
+          out.stucco = mkTexHi(S, function (t, s, b) {
+            t.fillStyle = "#e2d2b0"; t.fillRect(0, 0, s, s); b.fillStyle = "#b0b0b0"; b.fillRect(0, 0, s, s);
+            hiNoise(t, s, s * s / 12, 0.1, Math.max(1, 2 * u)); hiNoise(b, s, s * s / 12, 0.2, Math.max(1, 2 * u));
+            for (var k = 0; k < 9; k++) {
+              var cx = Math.random() * s, cy = Math.random() * s, rr = (20 + Math.random() * 50) * u;
+              var g = t.createRadialGradient(cx, cy, 0, cx, cy, rr); g.addColorStop(0, "rgba(150,110,70,.18)"); g.addColorStop(1, "rgba(150,110,70,0)");
+              t.fillStyle = g; t.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
+            }
+            function blob(c, cx, cy, rw, rh) { c.beginPath(); for (var a = 0; a < 18; a++) { var an = a / 18 * 6.283, k = 0.6 + Math.random() * 0.5; c.lineTo(cx + Math.cos(an) * rw * k, cy + Math.sin(an) * rh * k); } c.closePath(); }
+            for (var p = 0; p < 2; p++) {                       // reboco caído: adobe à vista, pouco e irregular
+              var pw = (40 + Math.random() * 60) * u, ph = (25 + Math.random() * 30) * u, px = Math.random() * (s - pw), py = s * 0.35 + Math.random() * (s * 0.55 - ph);
+              t.save(); blob(t, px + pw / 2, py + ph / 2, pw / 2, ph / 2); t.clip();
+              t.fillStyle = "#b99a76"; t.fillRect(px, py, pw, ph);
+              for (var yy = py, rw = 0; yy < py + ph; yy += 9 * u, rw++) for (var xx = px - (rw % 2) * 9 * u; xx < px + pw; xx += 18 * u) { t.fillStyle = "rgba(60,35,20,.5)"; t.fillRect(xx, yy, 18 * u, 1.5 * u); t.fillRect(xx, yy, 1.5 * u, 9 * u); }
+              t.restore();
+              t.strokeStyle = "rgba(120,90,60,.5)"; t.lineWidth = 2 * u; blob(t, px + pw / 2, py + ph / 2, pw / 2, ph / 2); t.stroke();
+              b.fillStyle = "#707070"; blob(b, px + pw / 2, py + ph / 2, pw / 2, ph / 2); b.fill();
+            }
+            t.fillStyle = "rgba(90,60,30,.25)"; t.fillRect(0, s - 30 * u, s, 30 * u);   // sujidade junto ao chão
+          }, true);
+          // deserto: porta de tábuas com ferragens e pregos
+          out.door = mkTexHi(256, function (t, s, b) {
+            var w = s / 6;
+            for (var i = 0; i < 6; i++) {
+              var v = 0.85 + Math.random() * 0.3;
+              t.fillStyle = "rgb(" + (138 * v | 0) + "," + (92 * v | 0) + "," + (52 * v | 0) + ")"; t.fillRect(i * w, 0, w, s);
+              for (var g = 0; g < 14; g++) { t.fillStyle = "rgba(60,35,15," + (Math.random() * 0.3).toFixed(2) + ")"; t.fillRect(i * w + Math.random() * w, 0, 1, s); }
+              t.fillStyle = "rgba(30,15,5,.7)"; t.fillRect(i * w, 0, 2, s);
+              b.fillStyle = "#c0c0c0"; b.fillRect(i * w + 2, 0, w - 2, s);
+            }
+            [0.18, 0.78].forEach(function (y) {
+              t.fillStyle = "#3a3632"; t.fillRect(0, s * y, s, s * 0.05); b.fillStyle = "#f0f0f0"; b.fillRect(0, s * y, s, s * 0.05);
+              for (var k = 0; k < 6; k++) { t.fillStyle = "#8d8780"; t.beginPath(); t.arc((k + 0.5) * w, s * (y + 0.025), 3, 0, 7); t.fill(); }
+            });
+            t.fillStyle = "#2a2622"; t.beginPath(); t.arc(s * 0.82, s * 0.5, 7, 0, 7); t.fill(); t.fillStyle = "#9a948c"; t.beginPath(); t.arc(s * 0.82, s * 0.5, 4, 0, 7); t.fill();
+          }, true);
+          // toldo de pano às riscas
+          out.cloth = mkTexHi(128, function (t, s) {
+            for (var i = 0; i < 8; i++) { t.fillStyle = i % 2 ? "#f3ead6" : "#b8432f"; t.fillRect(i * s / 8, 0, s / 8, s); }
+            hiNoise(t, s, 900, 0.12, 2);
+          }, false);
+            return out;
+          }
           // cidade: fachada de betão com grelha de janelas de vidro azul escuro e faixas entre pisos
           out.city = mkTexHi(S, function (t, s, b) {
             var F = 4, fh = s / F, cw = s / 2, band = fh * 0.2, fr = Math.max(2, 4 * u);
@@ -3651,6 +3695,66 @@
             var gd = t.createLinearGradient(0, s * 0.7, 0, s);
             gd.addColorStop(0, "rgba(40,40,40,0)"); gd.addColorStop(1, "rgba(40,40,40,.25)");
             t.fillStyle = gd; t.fillRect(0, 0, s, s);
+          }, true);
+          // cidade, prédio de tijolo: fiadas de tijolo, janelas pequenas de caixilho branco com parapeito (4 pisos × 2)
+          out.brick = mkTexHi(S, function (t, s, b) {
+            var F = 4, fh = s / F, cw = s / 2, bh = 10 * u, bw = 26 * u;
+            t.fillStyle = "#8f4a36"; t.fillRect(0, 0, s, s); b.fillStyle = "#9a9a9a"; b.fillRect(0, 0, s, s);
+            for (var y = 0, row = 0; y < s; y += bh, row++) for (var x = -(row % 2) * bw / 2; x < s; x += bw) {
+              var v = 0.85 + Math.random() * 0.3;
+              t.fillStyle = "rgb(" + (150 * v | 0) + "," + (78 * v | 0) + "," + (58 * v | 0) + ")"; t.fillRect(x + u, y + u, bw - 2 * u, bh - 2 * u);
+              b.fillStyle = "#c0c0c0"; b.fillRect(x + u, y + u, bw - 2 * u, bh - 2 * u);
+            }
+            for (var f = 0; f < F; f++) for (var c = 0; c < 2; c++) {
+              var wx = c * cw + cw * 0.24, ww = cw * 0.52, wy = f * fh + fh * 0.2, wh = fh * 0.55;
+              t.fillStyle = "#f1ede4"; t.fillRect(wx - 6 * u, wy - 6 * u, ww + 12 * u, wh + 12 * u);
+              var gr = t.createLinearGradient(wx, wy, wx + ww, wy + wh); gr.addColorStop(0, "#6f8aa6"); gr.addColorStop(1, "#2c3f57");
+              t.fillStyle = gr; t.fillRect(wx, wy, ww, wh);
+              t.fillStyle = "#f1ede4"; t.fillRect(wx + ww / 2 - 2 * u, wy, 4 * u, wh); t.fillRect(wx, wy + wh * 0.45, ww, 4 * u);
+              t.fillStyle = "#d8d2c6"; t.fillRect(wx - 10 * u, wy + wh + 6 * u, ww + 20 * u, 7 * u);   // parapeito
+              b.fillStyle = "#404040"; b.fillRect(wx, wy, ww, wh); b.fillStyle = "#e0e0e0"; b.fillRect(wx - 10 * u, wy + wh + 6 * u, ww + 20 * u, 7 * u);
+            }
+          }, true);
+          // cidade, prédio clássico: reboco claro, janelas altas com portadas verdes e cornija entre pisos
+          out.classic = mkTexHi(S, function (t, s, b) {
+            var F = 4, fh = s / F, cw = s / 2;
+            t.fillStyle = "#e9e1d0"; t.fillRect(0, 0, s, s); b.fillStyle = "#a0a0a0"; b.fillRect(0, 0, s, s);
+            hiNoise(t, s, s * s / 30, 0.08, Math.max(1, 2 * u));
+            for (var f = 0; f < F; f++) {
+              var y0 = f * fh;
+              t.fillStyle = "#cfc5b0"; t.fillRect(0, y0, s, 12 * u); t.fillStyle = "rgba(0,0,0,.2)"; t.fillRect(0, y0 + 12 * u, s, 3 * u);
+              b.fillStyle = "#e8e8e8"; b.fillRect(0, y0, s, 12 * u);
+              for (var c = 0; c < 2; c++) {
+                var wx = c * cw + cw * 0.3, ww = cw * 0.4, wy = y0 + fh * 0.22, wh = fh * 0.62;
+                t.fillStyle = "#3e6b4f"; t.fillRect(wx - ww * 0.42, wy, ww * 0.36, wh); t.fillRect(wx + ww * 1.06, wy, ww * 0.36, wh);  // portadas
+                t.fillStyle = "rgba(0,0,0,.25)"; for (var k = 1; k < 8; k++) { t.fillRect(wx - ww * 0.42, wy + wh * k / 8, ww * 0.36, 2 * u); t.fillRect(wx + ww * 1.06, wy + wh * k / 8, ww * 0.36, 2 * u); }
+                t.fillStyle = "#d9cfba"; t.fillRect(wx - 6 * u, wy - 14 * u, ww + 12 * u, 10 * u);
+                t.fillStyle = "#2f3d4e"; t.fillRect(wx, wy, ww, wh);
+                t.fillStyle = "rgba(255,236,190,.22)"; t.fillRect(wx, wy + wh * 0.5, ww, wh * 0.5);
+                t.fillStyle = "#e9e1d0"; t.fillRect(wx + ww / 2 - 2 * u, wy, 4 * u, wh);
+                b.fillStyle = "#3a3a3a"; b.fillRect(wx, wy, ww, wh);
+              }
+            }
+          }, true);
+          // rés-do-chão da cidade: montra de vidro com caixilhos, porta, soco e faixa do letreiro (branca, tingida por prédio)
+          out.shop = mkTexHi(S, function (t, s, b) {
+            t.fillStyle = "#9a9ea4"; t.fillRect(0, 0, s, s);
+            b.fillStyle = "#808080"; b.fillRect(0, 0, s, s);
+            var sg0 = s * 0.08, sg1 = s * 0.2, pl = s * 0.9;
+            t.fillStyle = "#f4f1ea"; t.fillRect(0, sg0, s, sg1 - sg0);           // letreiro
+            t.fillStyle = "rgba(0,0,0,.25)"; t.fillRect(0, sg1, s, 3 * u);
+            t.fillStyle = "#6b6f75"; t.fillRect(0, pl, s, s - pl);              // soco
+            for (var c = 0; c < 2; c++) {
+              var x0 = c * s / 2 + s * 0.03, w0 = s / 2 - s * 0.06, y0 = sg1 + s * 0.05, h0 = pl - y0 - s * 0.02;
+              var gr = t.createLinearGradient(x0, y0, x0 + w0, y0 + h0);
+              gr.addColorStop(0, "#9fb6cc"); gr.addColorStop(0.55, "#4d6680"); gr.addColorStop(1, "#7590ab");
+              t.fillStyle = gr; t.fillRect(x0, y0, w0, h0);
+              t.fillStyle = "rgba(255,232,180,.32)"; t.fillRect(x0, y0 + h0 * 0.5, w0, h0 * 0.5);   // luz interior quente
+              t.fillStyle = "rgba(230,240,255,.25)"; t.beginPath(); t.moveTo(x0 + w0 * 0.1, y0 + h0); t.lineTo(x0 + w0 * 0.4, y0); t.lineTo(x0 + w0 * 0.55, y0); t.lineTo(x0 + w0 * 0.25, y0 + h0); t.fill();
+              t.fillStyle = "#4a4e54"; t.fillRect(x0 + w0 / 2 - 3 * u, y0, 6 * u, h0);
+              b.fillStyle = "#303030"; b.fillRect(x0, y0, w0, h0);
+            }
+            hiNoise(t, s, s * s / 60, 0.08, Math.max(1, 2 * u));
           }, true);
           // asfalto: cinzento escuro com grão fino, fissuras, remendos e restos de marcas de faixa
           out.asphalt = mkTexHi(S, function (t, s, b) {
@@ -3935,9 +4039,26 @@
           var nW = 0, rr, cc;
           for (rr = 0; rr < ROWS; rr++) for (cc = 0; cc < COLS; cc++) if (grid[rr][cc] === 1) nW++;
           var unit = new T.BoxGeometry(1, 1, 1), S = TILE * K;
+          // UV em coordenadas do mundo: a textura corre contínua de tile para tile (sem o padrão repetido
+          // por bloco) e mantém a escala real seja qual for a altura do prédio; su/sv = metros por repetição
+          function wuv(m, su, sv) {
+            m.onBeforeCompile = function (sh) {
+              sh.vertexShader = sh.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>\n#ifdef USE_UV\n{ vec4 wq = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nwq = modelMatrix * wq;\nvUv = abs(normal.y) > 0.5 ? wq.xz / " + su.toFixed(3) + " : vec2(abs(normal.x) > 0.5 ? wq.z : wq.x, wq.y) / vec2(" + su.toFixed(3) + ", " + sv.toFixed(3) + "); }\n#endif");
+            };
+            m.customProgramCacheKey = function () { return "wuv" + su + "_" + sv; };
+            return m;
+          }
           var wallM = new T.InstancedMesh(unit, CITY
-            ? new T.MeshStandardMaterial({ color: 0xffffff, map: tex(HI.city, 1, 1), bumpMap: texLin(HI.city.bump, 1, 1), bumpScale: 0.05, roughness: 0.6, metalness: 0.1 })
-            : new T.MeshStandardMaterial({ color: mapT.parede, map: tex(HI.wall, 1, 1), bumpMap: texLin(HI.wall.bump, 1, 1), bumpScale: 0.04, roughness: 0.92 }), nW);
+            ? wuv(new T.MeshStandardMaterial({ color: 0xffffff, map: tex(HI.city, 1, 1), bumpMap: texLin(HI.city.bump, 1, 1), bumpScale: 0.05, roughness: 0.6, metalness: 0.1 }), 3.2, 12)
+            : wuv(new T.MeshStandardMaterial({ color: 0xffffff, map: tex(HI.wall, 1, 1), bumpMap: texLin(HI.wall.bump, 1, 1), bumpScale: 0.04, roughness: 0.92 }), 2.2, 2.2), nW);
+          // cidade: três tipos de fachada (vidro, tijolo, clássico), escolhidos por prédio
+          var facM = [wallM];
+          if (!CITY && HI.stucco) facM.push(new T.InstancedMesh(unit, wuv(new T.MeshStandardMaterial({ color: 0xffffff, map: tex(HI.stucco, 1, 1), bumpMap: texLin(HI.stucco.bump, 1, 1), bumpScale: 0.05, roughness: 0.95 }), 7, 7), nW));
+          if (CITY && HI.brick) {
+            facM.push(new T.InstancedMesh(unit, wuv(new T.MeshStandardMaterial({ color: 0xffffff, map: tex(HI.brick, 1, 1), bumpMap: texLin(HI.brick.bump, 1, 1), bumpScale: 0.04, roughness: 0.85 }), 3.2, 12), nW));
+            facM.push(new T.InstancedMesh(unit, wuv(new T.MeshStandardMaterial({ color: 0xffffff, map: tex(HI.classic, 1, 1), bumpMap: texLin(HI.classic.bump, 1, 1), bumpScale: 0.04, roughness: 0.8 }), 3.2, 12), nW));
+          }
+          var facN = facM.map(function () { return 0; });
           var trimM = new T.InstancedMesh(unit, mat(CITY ? 0x4a4d52 : 0x7d6545, 1), nW);
           var capM = new T.InstancedMesh(unit, mat(CITY ? 0x8e9297 : 0xd8c49a, 0.95), nW);
           var ledgeM = new T.InstancedMesh(unit, mat(CITY ? 0xc4c8cc : 0xf0e4c8, 0.9), nW);
@@ -3948,17 +4069,76 @@
           function put(im, i, x, y, z, sx, sy, sz, ry) {
             dm.position.set(x, y, z); dm.scale.set(sx, sy, sz); dm.rotation.set(0, ry || 0, 0); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix);
           }
+          // prédios: cada parede divide-se em blocos de ~4×4 tiles; cada bloco tem a sua altura e cor
+          var bCol = CITY ? [0xe8e2d6, 0xc9ccd0, 0xb86b52, 0xd9c7a8, 0x9fb0bf, 0xf2efe8, 0xa88f78]
+                          : [0xf3e6cc, 0xe7c995, 0xd9a86c, 0xf6f1e6, 0xe9c3a6, 0xdcc49a, 0xc99b6d];
+          var bH = CITY ? [1.7, 2.1, 2.6, 3.0, 1.9, 2.8] : [1, 1.2, 1.45, 1.1, 1.3];
+          function bid(r0, c0) { var h = (Math.floor(c0 / 4) * 73856093) ^ (Math.floor(r0 / 4) * 19349663); return (h >>> 0) % 9973; }
+          var tcol = new T.Color(), roofs = {};
           for (rr = 0; rr < ROWS; rr++) for (cc = 0; cc < COLS; cc++) {
             var k = grid[rr][cc], x = (cc + 0.5) * S, z = (rr + 0.5) * S;
             if (k === 1) {
-              var wh = nearIn(rr, cc) ? WH : WH * [1, 1.4, 1.8][(cc * 7 + rr * 13) % 3];
-              put(wallM, iw, x, wh / 2, z, S, wh, S);
+              var bb = bid(rr, cc), wh = nearIn(rr, cc) ? WH : WH * bH[bb % bH.length];
+              if (!nearIn(rr, cc) && !roofs[bb]) roofs[bb] = { x: x, z: z, h: wh };
+              var fk = CITY ? (bb >> 5) % facM.length : (facM.length > 1 && (nearIn(rr, cc) || (bb >> 5) % 3 === 0) ? 1 : 0), fm = facM[fk], fi = facN[fk]++;
+              put(fm, fi, x, wh / 2, z, S, wh, S);
+              fm.setColorAt(fi, tcol.setHex(bCol[(bb >> 3) % bCol.length]).lerp(new T.Color(0xffffff), CITY ? (fk ? 0.7 : 0) : (fk ? 0.55 : 0.45)).multiply(new T.Color(CITY ? 0xffffff : mapT.parede)));
               put(trimM, iw, x, 0.14, z, S + 0.08, 0.28, S + 0.08);
               put(capM, iw, x, wh + 0.06, z, S + 0.1, 0.12, S + 0.1);
               put(ledgeM, iw, x, wh + 0.16, z, S + 0.18, 0.08, S + 0.18);
               iw++;
             }
           }
+          facM.forEach(function (fm, q) { fm.count = facN[q]; if (fm.instanceColor) fm.instanceColor.needsUpdate = true; if (q) { fm.castShadow = SH; fm.receiveShadow = SH; fm.instanceMatrix.needsUpdate = true; scene.add(fm); } });
+          // cidade: lojas no rés-do-chão (3 m) nas paredes viradas para a rua, com letreiro da cor do prédio
+          if (CITY && HI.shop) (function () {
+            var ex = [], SHC = [0xd94f3d, 0x2f7fc1, 0x2e9e6a, 0xe8b53a, 0x8a5bb5, 0xf2efe8, 0xe0703a];
+            for (var r5 = 0; r5 < ROWS; r5++) for (var c5 = 0; c5 < COLS; c5++) {
+              if (grid[r5][c5] !== 1 || nearIn(r5, c5)) continue;
+              var open = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(function (d) { var nr = r5 + d[1], nc = c5 + d[0]; return nr >= 0 && nc >= 0 && nr < ROWS && nc < COLS && grid[nr][nc] !== 1; });
+              if (open) ex.push([c5, r5]);
+            }
+            if (!ex.length) return;
+            var shM = new T.InstancedMesh(unit, wuv(new T.MeshStandardMaterial({ color: 0xffffff, map: tex(HI.shop, 1, 1), bumpMap: texLin(HI.shop.bump, 1, 1), bumpScale: 0.03, roughness: 0.45, metalness: 0.15 }), 3.2, 3.2), ex.length);
+            ex.forEach(function (e, i) {
+              put(shM, i, (e[0] + 0.5) * S, 1.6, (e[1] + 0.5) * S, S + 0.06, 3.2, S + 0.06);
+              shM.setColorAt(i, tcol.setHex(SHC[(bid(e[1], e[0]) >> 2) % SHC.length]).lerp(new T.Color(0xffffff), 0.5));
+            });
+            shM.castShadow = SH; shM.receiveShadow = SH; shM.instanceMatrix.needsUpdate = true; shM.instanceColor.needsUpdate = true; scene.add(shM);
+            // passeios junto às paredes e toldos inclinados por cima de algumas lojas
+            var fc = [];
+            ex.forEach(function (e) {
+              [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+                var nr = e[1] + d[1], nc = e[0] + d[0];
+                if (nr >= 0 && nc >= 0 && nr < ROWS && nc < COLS && grid[nr][nc] !== 1) fc.push([e[0], e[1], d]);
+              });
+            });
+            var pvM = new T.InstancedMesh(unit, new T.MeshStandardMaterial({ color: 0xb9b6ae, roughness: 0.95 }), fc.length);
+            var awn = fc.filter(function (f) { return (bid(f[1], f[0]) >> 4) % 3 === 0; });
+            var awM = new T.InstancedMesh(unit, mat(0xffffff, 0.9), Math.max(1, awn.length)), ao = new T.Object3D(); ao.rotation.order = "YXZ";
+            fc.forEach(function (f, i) {
+              var d = f[2], fx = (f[0] + 0.5 + d[0] * 0.5) * S, fz = (f[1] + 0.5 + d[1] * 0.5) * S;
+              put(pvM, i, fx + d[0] * 0.66, 0.06, fz + d[1] * 0.66, d[0] ? 1.3 : S + 0.02, 0.12, d[0] ? S + 0.02 : 1.3);
+            });
+            awn.forEach(function (f, i) {
+              var d = f[2], fx = (f[0] + 0.5 + d[0] * 0.5) * S, fz = (f[1] + 0.5 + d[1] * 0.5) * S;
+              ao.position.set(fx + d[0] * 0.45, 2.9, fz + d[1] * 0.45); ao.rotation.set(0.38, Math.atan2(d[0], d[1]), 0); ao.scale.set(S - 0.1, 0.05, 0.95); ao.updateMatrix();
+              awM.setMatrixAt(i, ao.matrix);
+              awM.setColorAt(i, tcol.setHex(SHC[(bid(f[1], f[0]) >> 2) % SHC.length]));
+            });
+            awM.count = awn.length;
+            pvM.receiveShadow = SH; pvM.instanceMatrix.needsUpdate = true; scene.add(pvM);
+            awM.castShadow = SH; awM.instanceMatrix.needsUpdate = true; if (awM.instanceColor) awM.instanceColor.needsUpdate = true; scene.add(awM);
+            // telhados: depósitos de água e caixas de ar condicionado
+            var rk = Object.keys(roofs), tkM = new T.InstancedMesh(new T.CylinderGeometry(0.75, 0.75, 1.4, 12), mat(0x8a7a66, 0.8), rk.length), acM = new T.InstancedMesh(unit, mat(0xbfc3c7, 0.6, 0.3), rk.length), nt = 0, na = 0;
+            rk.forEach(function (k) {
+              var o = roofs[k];
+              if (k % 2) put(tkM, nt++, o.x, o.h + 0.95, o.z, 1, 1, 1);
+              else put(acM, na++, o.x, o.h + 0.45, o.z, 1.1, 0.7, 0.8);
+            });
+            tkM.count = nt; acM.count = na;
+            [tkM, acM].forEach(function (im) { im.castShadow = SH; im.instanceMatrix.needsUpdate = true; scene.add(im); });
+          })();
           [wallM, trimM, capM, ledgeM].forEach(function (im) { im.castShadow = SH; im.receiveShadow = SH; im.instanceMatrix.needsUpdate = true; scene.add(im); });
           // casas: chão de madeira, telhado plano, faces interiores sombreadas e lintéis nas portas
           (function () {
@@ -4050,9 +4230,9 @@
             for (r3 = 0; r3 < ROWS; r3++) for (c3 = 0; c3 < COLS; c3++) {
               if (grid[r3][c3] !== 1) continue;
               var fd = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(function (d) { return inGrid(r3 + d[1], c3 + d[0]) && grid[r3 + d[1]][c3 + d[0]] === 0 && !indoor[r3 + d[1]][c3 + d[0]]; });
-              if (fd.length && R() < 1 / 6) faces.push([c3, r3, fd[Math.floor(R() * fd.length)], R() < 0.5]);
+              if (fd.length && R() < 1 / 4) faces.push([c3, r3, fd[Math.floor(R() * fd.length)], R() < 0.5]);
             }
-            faces = shuffle(faces).slice(0, coarse ? 24 : 40);
+            faces = shuffle(faces).slice(0, coarse ? 32 : 56);
             var doors = faces.filter(function (f) { return f[3]; }), wins = faces.filter(function (f) { return !f[3]; });
             function place(im, idx, f, out, lat, y, sx, sy, sz) {
               var dx = f[2][0], dz = f[2][1];
@@ -4061,13 +4241,25 @@
             }
             if (CITY) doors = wins = [];
             if (doors.length) {
-              var frameM = new T.InstancedMesh(unit, woodMat(0x4a3220), doors.length);
-              var doorM = new T.InstancedMesh(unit, woodMat(0x6e4a2c), doors.length);
+              var frameM = new T.InstancedMesh(unit, new T.MeshStandardMaterial({ color: 0xcdb48a, map: HI.stucco ? tex(HI.stucco, 0.4, 0.4) : null, roughness: 0.95 }), doors.length * 3);
+              var doorM = new T.InstancedMesh(unit, new T.MeshStandardMaterial({ color: 0xffffff, map: HI.door ? tex(HI.door, 1, 1) : woodMap, bumpMap: HI.door ? texLin(HI.door.bump, 1, 1) : null, bumpScale: 0.05, roughness: 0.85 }), doors.length);
+              var stepM = new T.InstancedMesh(unit, mat(0xb59f7c, 1), doors.length);
+              var aw = doors.filter(function (f, k) { return k % 2 === 0; });
+              var clM = new T.InstancedMesh(unit, new T.MeshStandardMaterial({ color: 0xffffff, map: HI.cloth ? tex(HI.cloth, 1, 1) : null, roughness: 1, side: T.DoubleSide }), Math.max(1, aw.length)), co = new T.Object3D(); co.rotation.order = "YXZ";
               doors.forEach(function (f, k) {
-                place(frameM, k, f, 0.05, 0, 1.18, 1.3, 2.36, 0.1);
-                place(doorM, k, f, 0.07, 0, 1.08, 1.0, 2.1, 0.08);
+                place(frameM, k * 3, f, 0.09, -0.63, 1.2, 0.26, 2.4, 0.18);       // ombreiras de pedra
+                place(frameM, k * 3 + 1, f, 0.09, 0.63, 1.2, 0.26, 2.4, 0.18);
+                place(frameM, k * 3 + 2, f, 0.1, 0, 2.5, 1.6, 0.28, 0.22);        // lintel
+                place(doorM, k, f, 0.05, 0, 1.12, 1.0, 2.24, 0.08);
+                place(stepM, k, f, 0.25, 0, 0.06, 1.5, 0.12, 0.5);               // degrau
               });
-              fin(frameM); fin(doorM);
+              aw.forEach(function (f, k) {
+                var dx = f[2][0], dz = f[2][1], fx = (f[0] + 0.5 + dx * 0.5) * S, fz = (f[1] + 0.5 + dz * 0.5) * S;
+                co.position.set(fx + dx * 0.55, 2.95, fz + dz * 0.55); co.rotation.set(0.45, Math.atan2(dx, dz), 0); co.scale.set(1.9, 0.03, 1.2); co.updateMatrix();
+                clM.setMatrixAt(k, co.matrix);
+              });
+              clM.count = aw.length;
+              fin(frameM); fin(doorM); fin(stepM); fin(clM);
             }
             if (wins.length) {
               var insetM = new T.InstancedMesh(unit, mat(0x1e1712, 1), wins.length);
