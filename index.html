@@ -1621,7 +1621,7 @@
           for (var i = 0; i < 5; i++) units.push(mkUnit("ct", i === 0, i));
           for (var j = 0; j < 5; j++) units.push(mkUnit("tr", false, j));
           player = units[0];
-          recoilKick = 0; curSpread = 0.012; hsT = 0; ads = 0; adsHeld = false; adsOn = false; dmgDirs = [];
+          recoilKick = 0; lookP = 0; curSpread = 0.012; hsT = 0; ads = 0; adsHeld = false; adsOn = false; dmgDirs = [];
           setAdsBtn();
           phase = "play"; endTimer = 0;
           roundT = ROUND_T; specStop();
@@ -1677,6 +1677,9 @@
         });
         var mode = "fps", fireHeld = false, hitT = 0, bob = 0;
         // recuo e mira: recoilKick = pitch visual (rad), curSpread = dispersão atual, hsT = texto de tiro na cabeça
+        // lookP = olhar para cima/baixo (rad, + = cima), limitado a ±1,2
+        var lookP = 0, LOOK_MAX = 1.2, EYE_M = 1.6;
+        function lookAdd(d) { lookP = Math.max(-LOOK_MAX, Math.min(LOOK_MAX, lookP + d)); }
         var recoilKick = 0, curSpread = 0.012, hsT = 0, touchAim = matchMedia("(pointer: coarse)").matches;
         // mira precisa (ADS): ads suaviza 0..1; no computador segura-se o botão direito, no telemóvel alterna-se no botão MIRA
         var ads = 0, adsHeld = false, adsOn = false, dmgDirs = [];
@@ -1764,9 +1767,9 @@
         document.addEventListener("pointerlockerror", function () {});
         document.addEventListener("mousemove", function (e) {
           if (mode !== "fps" || !player || !player.alive || spc.on || !mlkRunning()) return;
-          var dx = e.movementX || 0;
-          if (!dx) return;
-          if (document.pointerLockElement || (e.buttons & 1)) { player.a += dx * mlkSens * (1 - 0.3 * ads); touchAim = false; }
+          var dx = e.movementX || 0, dy = e.movementY || 0;
+          if (!dx && !dy) return;
+          if (document.pointerLockElement || (e.buttons & 1)) { player.a += dx * mlkSens * (1 - 0.3 * ads); lookAdd(-dy * mlkSens * (1 - 0.3 * ads)); touchAim = false; }
         });
         document.addEventListener("mousedown", function (e) {
           if (spc.on || !mlkRunning()) return;
@@ -1805,7 +1808,7 @@
           for (var i = 0; i < e.changedTouches.length; i++) {
             var t = e.changedTouches[i], side = stickFor(t);
             if (xMmTap(t)) continue;
-            if (!sticks[side]) sticks[side] = { id: t.identifier, ox: t.clientX, oy: t.clientY, lx: t.clientX, dx: 0, dy: 0 };
+            if (!sticks[side]) sticks[side] = { id: t.identifier, ox: t.clientX, oy: t.clientY, lx: t.clientX, ly: t.clientY, dx: 0, dy: 0 };
           }
           e.preventDefault();
         }, { passive: false });
@@ -1815,7 +1818,7 @@
             ["move", "aim"].forEach(function (s) {
               var st = sticks[s];
               if (st && st.id === t.identifier) {
-                if (s === "aim" && mode === "fps" && player && player.alive) { player.a += (t.clientX - st.lx) * 0.008 * (aimTarget(player, 0) ? 0.55 : 1) * (1 - 0.3 * ads); st.lx = t.clientX; }
+                if (s === "aim" && mode === "fps" && player && player.alive) { player.a += (t.clientX - st.lx) * 0.008 * (aimTarget(player, 0) ? 0.55 : 1) * (1 - 0.3 * ads); lookAdd(-(t.clientY - st.ly) * 0.006 * (1 - 0.3 * ads)); st.lx = t.clientX; st.ly = t.clientY; }
                 var dx = t.clientX - st.ox, dy = t.clientY - st.oy, d = Math.hypot(dx, dy), m = 60;
                 if (d > m) { dx = dx / d * m; dy = dy / d * m; }
                 st.dx = dx / m; st.dy = dy / m;
@@ -2043,7 +2046,7 @@
           u.ammo--; u.cd = 0.1; u.fl = 0.07;
           sfxShot(u);
           var a = Math.atan2(ty - u.y, tx - u.x) + (Math.random() - .5) * spread;
-          bullets.push({ x: u.x + Math.cos(a) * 18, y: u.y + Math.sin(a) * 18, a: a, team: u.team, pl: !!u.player, by: u, life: 0.5, sp: 1500, synCl: synIsClient() && !!u.player });
+          bullets.push({ x: u.x + Math.cos(a) * 18, y: u.y + Math.sin(a) * 18, a: a, team: u.team, pl: !!u.player, by: u, life: 0.5, sp: 1500, synCl: synIsClient() && !!u.player, tp: u.player && mode === "fps" && lookP ? Math.tan(lookP) : 0, ox: u.x, oy: u.y });
           if (synNetOn()) synOnShot(u, a);
           if (u.ammo === 0) doReload(u);
         }
@@ -2332,7 +2335,10 @@
               var u = units[j];
               if (!u.alive || u.team === b.team) continue;
               if (segCircle(b.x, b.y, nx, ny, u.x, u.y, u.r) && !rayHit(b.x, b.y, u.x, u.y)) {
-                var hs = segDist(b.x, b.y, nx, ny, u.x, u.y) < 0.3 * u.r;
+                // altura da bala no alvo (m): por cima da cabeça ou no chão passa ao lado; cabeça = 1,3 a 1,85 m
+                var bh = b.tp ? EYE_M + b.tp * Math.hypot(u.x - b.ox, u.y - b.oy) * (1.6 / TILE) : EYE_M;
+                if (bh > 1.9 || bh < 0.05) continue;
+                var hs = segDist(b.x, b.y, nx, ny, u.x, u.y) < 0.3 * u.r && bh >= 1.3;
                 if (b.vis || b.synCl) { hit = true; synBulletHit(b, u, hs); spawnParts(u.x - Math.cos(b.a) * u.r * 0.6, u.y - Math.sin(b.a) * u.r * 0.6, 0.5, 14, "blood", b.a); spawnImpact(u.x - Math.cos(b.a) * u.r * 0.6, u.y - Math.sin(b.a) * u.r * 0.6, 0.5, "blood"); break; }
                 var wasAlive = u.alive; hurt(u, hs ? 100 : 30, b.by); hit = true;
                 if (b.pl) { sfxHit(wasAlive && !u.alive); hitMark(wasAlive && !u.alive, hs); }
@@ -5111,7 +5117,7 @@
             var nf = (camera.aspect >= 1 ? 75 : 90) - ads * 16;
             if (Math.abs(nf - fovAdsLast) > 0.01) { camera.fov = nf; camera.updateProjectionMatrix(); fovAdsLast = nf; }
             camera.position.set(cu.x * K, EYE + by, cu.y * K);
-            camera.rotation.set(cu === player ? recoilKick : 0, -camAng(cu) - Math.PI / 2, cu === player && !bpCfg.fx ? Math.sin(bob) * 0.004 : 0);
+            camera.rotation.set(cu === player ? recoilKick + lookP : 0, -camAng(cu) - Math.PI / 2, cu === player && !bpCfg.fx ? Math.sin(bob) * 0.004 : 0);
             stepVM(cu);
             camera.layers.set(0);
             r.render(scene, camera);
@@ -6157,7 +6163,7 @@
             player.player = true; player.synRemote = false; player.synId = myId; player.name = netMyName;
             // os humanos olham para o centro do mapa, como o jogador a solo (sem aleatório: igual em todos)
             units.forEach(function (u) { if (u.synId) u.a = spawnAngle(true, u.path, u.x, u.y); });
-            recoilKick = 0; curSpread = 0.012; hsT = 0; ads = 0; adsHeld = false; adsOn = false; dmgDirs = [];
+            recoilKick = 0; lookP = 0; curSpread = 0.012; hsT = 0; ads = 0; adsHeld = false; adsOn = false; dmgDirs = [];
             setAdsBtn();
             phase = "play"; endTimer = 0;
             roundT = ROUND_T; specStop();
